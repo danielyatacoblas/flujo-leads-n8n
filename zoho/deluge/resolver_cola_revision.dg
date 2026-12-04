@@ -1,0 +1,71 @@
+// =====================================================================
+// resolver_cola_revision
+// ---------------------------------------------------------------------
+// Disparador : Botón "Confirmar vínculo" en la vista de detalle de
+//              Cola_Revision_Carpetas.
+// Módulo     : Cola_Revision_Carpetas (custom) -> Contacts
+// Entradas   : colaId. La persona revisora ya eligió el paciente en el
+//              campo Candidato (lookup) antes de pulsar el botón.
+// Salida     : devuelve un texto para el botón. Efectos: escribe
+//              Drive_Folder_ID en el paciente y marca el registro de la
+//              cola como Resuelto con persona y fecha.
+// Estado     : sin probar en una org real; probar en cuenta de
+//              desarrollador antes de usar.
+// ---------------------------------------------------------------------
+// Validaciones (en este orden):
+//   1. el registro no está ya resuelto
+//   2. hay Candidato y Folder_ID
+//   3. el paciente no tiene otra carpeta distinta
+//   4. esa carpeta no está ya en otro paciente
+// Si algo falla, no se escribe nada y el texto dice por qué.
+// =====================================================================
+string button.resolver_cola_revision(string colaId)
+{
+	cola = zoho.crm.getRecordById("Cola_Revision_Carpetas", colaId.toLong());
+	if(isNull(cola) || cola.isEmpty())
+	{
+		return "Registro de cola no encontrado";
+	}
+	if(ifNull(cola.get("Resuelto"), false) == true)
+	{
+		return "Ya estaba resuelto; sin cambios";
+	}
+	carpetaId = ifNull(cola.get("Folder_ID"), "").toString().trim();
+	candidato = cola.get("Candidato");
+	if(carpetaId == "" || isNull(candidato))
+	{
+		return "Falta elegir el paciente en Candidato";
+	}
+	pacienteId = candidato.get("id").toString();
+	paciente = zoho.crm.getRecordById("Contacts", pacienteId.toLong());
+	if(isNull(paciente) || paciente.isEmpty())
+	{
+		return "El paciente elegido no existe";
+	}
+	// ---- Validación 3: el paciente ya tiene otra carpeta ----
+	carpetaActual = ifNull(paciente.get("Drive_Folder_ID"), "").toString().trim();
+	if(carpetaActual != "" && carpetaActual != carpetaId)
+	{
+		return "El paciente " + ifNull(paciente.get("Codigo_Paciente"), "") + " ya tiene otra carpeta. No se sobrescribe.";
+	}
+	// ---- Validación 4: la carpeta ya está en otro paciente ----
+	duenios = zoho.crm.searchRecords("Contacts", "(Drive_Folder_ID:equals:" + carpetaId + ")");
+	for each  d in duenios
+	{
+		if(d.get("id").toString() != pacienteId)
+		{
+			return "Esa carpeta ya está vinculada a otro paciente (" + ifNull(d.get("Codigo_Paciente"), "sin código") + ").";
+		}
+	}
+	// ---- Escribir ----
+	if(carpetaActual == "")
+	{
+		zoho.crm.updateRecord("Contacts", pacienteId.toLong(), {"Drive_Folder_ID": carpetaId});
+	}
+	cierre = Map();
+	cierre.put("Resuelto", true);
+	cierre.put("Resuelto_Por", zoho.loginuser);
+	cierre.put("Fecha_Resolucion", zoho.currentdate.toString("yyyy-MM-dd"));
+	zoho.crm.updateRecord("Cola_Revision_Carpetas", colaId.toLong(), cierre);
+	return "Carpeta vinculada al paciente " + ifNull(paciente.get("Codigo_Paciente"), "");
+}

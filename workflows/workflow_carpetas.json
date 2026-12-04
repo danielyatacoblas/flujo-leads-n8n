@@ -1,0 +1,356 @@
+{
+  "id": "clinicacarpetasprod",
+  "name": "Clínica Ejemplo · Emparejar carpetas Drive ↔ CRM (producción)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "mt-1",
+      "name": "Al ejecutar (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        300
+      ],
+      "notes": "Sustituir por Schedule Trigger si se quiere repetir cada semana"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "returnAll": true,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "REEMPLAZAR_ID_CARPETA_HISTORIAS"
+          },
+          "whatToSearch": "folders"
+        },
+        "options": {}
+      },
+      "id": "dr-1",
+      "name": "Drive · Listar carpetas",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -240,
+        300
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Google Drive (REEMPLAZAR)"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "getAll",
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "zo-1",
+      "name": "Zoho CRM · Obtener pacientes",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Zoho CRM (REEMPLAZAR)"
+        }
+      },
+      "notes": "Módulo Contactos. Necesita los campos custom Codigo_Paciente y Drive_Folder_ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code de n8n — \"Emparejar\"\n// Espejo en JavaScript de src/emparejar_carpetas.py (misma lógica, misma salida).\n// La paridad entre ambos está cubierta por tests/test_paridad_carpetas.py.\n// Se inyecta en el workflow con: python scripts/build_workflow_carpetas.py\n//\n// Empareja carpetas de Drive con pacientes del CRM sin renombrar nada.\n// PRIVACIDAD (datos de salud): solo se leen nombres y códigos de carpeta, nunca\n// su contenido. En el CRM solo se guarda el ID de la carpeta (Drive_Folder_ID).\n//\n// El bloque FUENTE_DATOS es lo único que cambia entre demo y producción:\n//   demo → los datos sintéticos llegan del nodo anterior (\"Cargar datos sintéticos\");\n//   prod → el build lo sustituye por la lectura de los nodos Drive y Zoho CRM.\n\n// En producción los datos vienen de los nodos Zoho CRM y Google Drive anteriores.\n// Ajusta los nombres de campo si tu CRM usa otros (Codigo_Paciente y\n// Drive_Folder_ID son campos custom del módulo Contactos).\nconst pacientes = $('Zoho CRM · Obtener pacientes').all().map((i) => ({\n  id_crm: i.json.id,\n  codigo_paciente: i.json.Codigo_Paciente || '',\n  nombre: i.json.First_Name || '',\n  apellidos: i.json.Last_Name || '',\n  folder_id: i.json.Drive_Folder_ID || '',\n}));\nconst carpetas = $('Drive · Listar carpetas').all().map((i) => ({\n  folder_id: i.json.id,\n  nombre: i.json.name,\n}));\nconst UMBRAL_VINCULAR = 0.92;\nconst UMBRAL_REVISION = 0.80;\nconst MARGEN_EMPATE = 0.03;\nconst MAX_CANDIDATOS = 30;\nconst LARGO_LLAVE = 3;\nconst SCORE_APELLIDO_OMITIDO = 0.90;\n\nconst PALABRAS_RUIDO = new Set(['copia', 'duplicado']);\nconst SUFIJOS = [['s', 'l', 'u'], ['s', 'l', 'p'], ['s', 'c', 'p'],\n  ['s', 'l'], ['s', 'a'], ['slu'], ['slp'], ['scp'], ['sl'], ['sa']];\nconst RE_CODIGO = /pac[-_ ]?([0-9]{5})/;\n\n// ── Normalización ──\n// Quita marcas diacríticas (rango combinante en escapes Unicode, como en Python).\nconst sinTildes = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');\n\nfunction extraerCodigo(texto) {\n  const m = RE_CODIGO.exec(String(texto || '').toLowerCase());\n  return m ? 'PAC-' + m[1] : '';\n}\n\nfunction quitarSufijo(tokens) {\n  for (const suf of SUFIJOS) {\n    const n = suf.length;\n    if (tokens.length > n && tokens.slice(-n).join(' ') === suf.join(' ')) {\n      return tokens.slice(0, tokens.length - n);\n    }\n  }\n  return tokens;\n}\n\nfunction normalizarNombre(texto) {\n  let s = sinTildes(String(texto || '')).toLowerCase();\n  s = s.replace(new RegExp(RE_CODIGO.source, 'g'), ' ');\n  s = s.replace(/[^a-z0-9]+/g, ' ');\n  const tokens = s.split(' ').filter((t) => t !== '' && !PALABRAS_RUIDO.has(t));\n  return quitarSufijo(tokens).sort().join(' ');\n}\n\n// ── Levenshtein propio, con banda opcional (devuelve null si supera el tope) ──\nfunction distanciaLevenshtein(a, b, tope) {\n  const la = a.length, lb = b.length;\n  const conTope = tope !== undefined && tope !== null;\n  if (conTope && Math.abs(la - lb) > tope) return null;\n  const inf = la + lb + 1;\n  let prev = [];\n  for (let j = 0; j <= lb; j++) prev.push(j);\n  for (let i = 1; i <= la; i++) {\n    let lo = 1, hi = lb;\n    if (conTope) { lo = Math.max(1, i - tope); hi = Math.min(lb, i + tope); }\n    const cur = new Array(lb + 1).fill(inf);\n    let minimo = inf;\n    if (lo === 1) { cur[0] = i; minimo = i; }\n    const ai = a[i - 1];\n    for (let j = lo; j <= hi; j++) {\n      let v = prev[j - 1] + (ai === b[j - 1] ? 0 : 1);\n      let t = prev[j] + 1;\n      if (t < v) v = t;\n      t = cur[j - 1] + 1;\n      if (t < v) v = t;\n      cur[j] = v;\n      if (v < minimo) minimo = v;\n    }\n    if (conTope && minimo > tope) return null;\n    prev = cur;\n  }\n  const d = prev[lb];\n  if (conTope && d > tope) return null;\n  return d;\n}\n\n// floor(x·10⁴ + 0.5) en vez de toFixed/round: mismo resultado que Python.\nconst redondear = (x) => Math.floor(x * 10000 + 0.5) / 10000;\n\n// ── Índices ──\nconst nombreCompleto = (p) =>\n  `${p.nombre || ''} ${p.apellidos || ''}`.split(/\\s+/).filter(Boolean).join(' ');\n\nfunction claveSinSegundoApellido(p) {\n  const aps = String(p.apellidos || '').split(/\\s+/).filter(Boolean);\n  if (aps.length < 2) return '';\n  return normalizarNombre(`${p.nombre || ''} ${aps[0]}`);\n}\n\nfunction pushEn(mapa, llave, valor) {\n  if (!mapa.has(llave)) mapa.set(llave, []);\n  mapa.get(llave).push(valor);\n}\n\n// Llaves de bloqueo: primeras y últimas letras de cada palabra.\nfunction prefijosDe(clave) {\n  const llaves = new Set();\n  for (const t of clave.split(' ')) {\n    llaves.add(t.slice(0, LARGO_LLAVE));\n    llaves.add('$' + t.slice(-LARGO_LLAVE));\n  }\n  return [...llaves];\n}\n\nfunction indexarPacientes(lista) {\n  const ind = { porCodigo: new Map(), porClave: new Map(), porCorta: new Map(),\n    porPrefijo: new Map(), claves: [] };\n  lista.forEach((p, i) => {\n    const cod = extraerCodigo(p.codigo_paciente);\n    if (cod && !ind.porCodigo.has(cod)) ind.porCodigo.set(cod, i);\n    const clave = normalizarNombre(nombreCompleto(p));\n    ind.claves.push(clave);\n    if (!clave) return;\n    pushEn(ind.porClave, clave, i);\n    const corta = claveSinSegundoApellido(p);\n    if (corta) pushEn(ind.porCorta, corta, i);\n    for (const pref of prefijosDe(clave)) pushEn(ind.porPrefijo, pref, i);\n  });\n  return ind;\n}\n\n// ── Emparejado ──\nfunction resultado(carpeta, paciente, score, franja, motivo) {\n  return {\n    folder_id: carpeta.folder_id || '',\n    nombre: carpeta.nombre || '',\n    id_crm: paciente ? (paciente.id_crm || '') : '',\n    score: redondear(score),\n    franja,\n    motivo,\n  };\n}\n\nfunction candidatosSimilares(clave, ind) {\n  const cuenta = new Map();\n  for (const pref of prefijosDe(clave)) {\n    for (const i of (ind.porPrefijo.get(pref) || [])) {\n      cuenta.set(i, (cuenta.get(i) || 0) + 1);\n    }\n  }\n  const ordenados = [...cuenta.entries()]\n    .sort((x, y) => (y[1] - x[1]) || (x[0] - y[0]))\n    .slice(0, MAX_CANDIDATOS);\n  const salida = [];\n  for (const [i] of ordenados) {\n    const otra = ind.claves[i];\n    const m = Math.max(clave.length, otra.length);\n    const d = distanciaLevenshtein(clave, otra, Math.floor((3 * m) / 10));\n    if (d === null) continue;\n    salida.push([1 - d / m, i]);\n  }\n  salida.sort((x, y) => (y[0] - x[0]) || (x[1] - y[1]));\n  return salida;\n}\n\nfunction evaluarCarpeta(carpeta, lista, ind) {\n  const nombre = carpeta.nombre || '';\n\n  // 1) Clave fuerte\n  const codigo = extraerCodigo(nombre);\n  if (codigo) {\n    const i = ind.porCodigo.get(codigo);\n    if (i !== undefined) return resultado(carpeta, lista[i], 1.0, 'vincular', 'codigo');\n    return resultado(carpeta, null, 0.0, 'revision', 'codigo_desconocido');\n  }\n\n  const clave = normalizarNombre(nombre);\n  if (!clave) return resultado(carpeta, null, 0.0, 'sin_pareja', 'nombre_vacio');\n\n  // 2) Nombre normalizado idéntico\n  let exactos = ind.porClave.get(clave);\n  if (exactos && exactos.length) {\n    if (exactos.length === 1) {\n      return resultado(carpeta, lista[exactos[0]], 1.0, 'vincular', 'nombre_exacto');\n    }\n    return resultado(carpeta, lista[exactos[0]], 1.0, 'revision', 'homonimo');\n  }\n\n  // 3) Segundo apellido omitido: siempre a revisión\n  const cortos = ind.porCorta.get(clave);\n  if (cortos && cortos.length) {\n    const motivo = cortos.length === 1 ? 'segundo_apellido_omitido' : 'ambiguo';\n    return resultado(carpeta, lista[cortos[0]], SCORE_APELLIDO_OMITIDO, 'revision', motivo);\n  }\n\n  // 4) Similitud\n  const cands = candidatosSimilares(clave, ind);\n  if (cands.length === 0 || cands[0][0] < UMBRAL_REVISION) {\n    if (cands.length) {\n      return resultado(carpeta, null, cands[0][0], 'sin_pareja', 'sin_candidato_suficiente');\n    }\n    return resultado(carpeta, null, 0.0, 'sin_pareja', 'sin_candidato');\n  }\n  const mejor = cands[0];\n  if (cands.length > 1 && cands[1][0] >= UMBRAL_REVISION\n      && mejor[0] - cands[1][0] < MARGEN_EMPATE) {\n    return resultado(carpeta, lista[mejor[1]], mejor[0], 'revision', 'ambiguo');\n  }\n  if (mejor[0] >= UMBRAL_VINCULAR) {\n    return resultado(carpeta, lista[mejor[1]], mejor[0], 'vincular', 'similitud');\n  }\n  return resultado(carpeta, lista[mejor[1]], mejor[0], 'revision', 'similitud_media');\n}\n\n// ── Ejecución ──\nconst ind = indexarPacientes(pacientes);\nconst resultados = carpetas.map((c) => evaluarCarpeta(c, pacientes, ind));\n\n// Dos carpetas \"seguras\" para el mismo paciente → nunca se vincula sola.\nconst grupos = new Map();\nresultados.forEach((r, k) => {\n  if (r.franja === 'vincular') pushEn(grupos, r.id_crm, k);\n});\nfor (const ks of grupos.values()) {\n  if (ks.length > 1) {\n    for (const k of ks) {\n      resultados[k].franja = 'revision';\n      resultados[k].motivo = 'carpeta_duplicada';\n    }\n  }\n}\n\nreturn resultados.map((json) => ({ json }));\n"
+      },
+      "id": "em-1",
+      "name": "Emparejar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-1-1",
+                    "leftValue": "={{ $json.franja }}",
+                    "rightValue": "vincular",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "vincular"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-1-2",
+                    "leftValue": "={{ $json.franja }}",
+                    "rightValue": "revision",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "revision"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-1-3",
+                    "leftValue": "={{ $json.franja }}",
+                    "rightValue": "sin_pareja",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sin_pareja"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sw-1",
+      "name": "Enrutar por franja",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "update",
+        "contactId": "={{ $json.id_crm }}",
+        "updateFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "Drive_Folder_ID",
+                "value": "={{ $json.folder_id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "zo-2",
+      "name": "Zoho CRM · Guardar Drive_Folder_ID",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        760,
+        140
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Zoho CRM (REEMPLAZAR)"
+        }
+      },
+      "notes": "Solo se guarda el ID de la carpeta (RGPD art. 9)"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REEMPLAZAR_ID_HOJA",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cola de revisión",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "gs-1",
+      "name": "Sheets · Cola de revisión",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        760,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Google Sheets (REEMPLAZAR)"
+        }
+      },
+      "notes": "Columnas: folder_id,nombre,id_crm,score,franja,motivo"
+    },
+    {
+      "parameters": {},
+      "id": "no-1",
+      "name": "Sin pareja · Solo log",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        760,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Conteos del emparejado (espejo de resumen() en src/emparejar_carpetas.py)\nconst filas = $input.all().map((i) => i.json);\nconst porMotivo = {};\nfor (const f of filas) porMotivo[f.motivo] = (porMotivo[f.motivo] || 0) + 1;\nconst cuenta = (franja) => filas.filter((f) => f.franja === franja).length;\nreturn [{ json: {\n  total: filas.length,\n  vincular: cuenta('vincular'),\n  revision: cuenta('revision'),\n  sin_pareja: cuenta('sin_pareja'),\n  por_motivo: porMotivo,\n} }];\n"
+      },
+      "id": "rs-1",
+      "name": "Resumen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        600
+      ]
+    }
+  ],
+  "connections": {
+    "Al ejecutar (manual)": {
+      "main": [
+        [
+          {
+            "node": "Drive · Listar carpetas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Listar carpetas": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Obtener pacientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM · Obtener pacientes": {
+      "main": [
+        [
+          {
+            "node": "Emparejar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emparejar": {
+      "main": [
+        [
+          {
+            "node": "Enrutar por franja",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutar por franja": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Guardar Drive_Folder_ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets · Cola de revisión",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sin pareja · Solo log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "clinica-ejemplo-clinicacarpetasprod"
+  },
+  "tags": [
+    {
+      "name": "clinica-ejemplo"
+    },
+    {
+      "name": "carpetas"
+    }
+  ]
+}

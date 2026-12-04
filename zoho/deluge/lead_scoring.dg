@@ -1,0 +1,269 @@
+// =====================================================================
+// lead_scoring
+// ---------------------------------------------------------------------
+// Disparador : Regla de workflow en Leads, "Crear o editar".
+//              Condición: se modifica Motivo_Corto, Description, Canal,
+//              Mutua, Company, Email, Phone, Area_Solicitada o
+//              Consentimiento_Salud.
+//              NO incluir Lead_Score, Area_Terapia ni Temperatura como
+//              campos disparadores: la función los escribe y se llamaría
+//              a sí misma en bucle.
+// Módulo     : Leads
+// Entradas   : lead (Map que pasa la regla; el ID viene en la clave
+//              "Leads.ID")
+// Salida     : actualiza Lead_Score, Area_Terapia y Temperatura del lead.
+//              Si la temperatura pasa a "caliente", crea una Tarea
+//              para coordinación. No devuelve nada.
+// Estado     : probado en una org de Zoho CRM (sandbox de desarrollador,
+//              diciembre de 2026): disparado por la regla de workflow da
+//              94 caliente, 42 tibio y 16 frio, igual que el Python, y crea
+//              la Tarea del lead caliente. Capturas en docs/zoho/.
+// ---------------------------------------------------------------------
+// Espejo de puntuar_lead() en src/captacion_clinica.py (score 0-100):
+//   urgencia en el motivo ........... 30 (una frase basta)
+//   canal ........................... derivacion_medico 15, mutua 12,
+//                                     google_ads 8, instagram 6, web 5,
+//                                     otro 3
+//   mutua o aseguradora informada ... 10
+//   datos completos ................. 20 (nombre, email y teléfono
+//                                     válidos), 10 (nombre y un medio)
+//   área ............................ neurologica 15,
+//                                     traumatologia_deportiva 12,
+//                                     pediatrica 12, suelo_pelvico 10,
+//                                     respiratoria 10, general 0
+//   detalle del motivo .............. 10 (80+ caracteres), 5 (40+)
+//   caliente >= 70 · tibio 40-69 · frio < 40
+//
+// Área: la que tenga más palabras clave distintas en el motivo; empate
+// = el orden de la lista; sin coincidencias, la que eligió la persona en
+// el formulario (Area_Solicitada); si no hay, "general".
+//
+// El motivo se lee de Motivo_Corto o, si está vacío, de Description (el
+// workflow n8n actual escribe el motivo en Description).
+// La mutua se lee de Mutua o, si está vacía, de Company (el workflow n8n
+// guarda ahí la mutua, o "Particular").
+//
+// Diferencia consciente con el Python: sin Consentimiento_Salud no se
+// analiza el texto del motivo (ni urgencia, ni área, ni detalle). Es dato
+// de salud (RGPD art. 9) y sin consentimiento no se trata. La tarea que se
+// crea tampoco copia el motivo.
+//
+// Cabecera: el editor de Zoho genera la firma al crear la función
+// (categoría "Automation"). Copiar solo el cuerpo si la firma difiere.
+// Ojo, probado en la org: el editor nombra el parámetro Map con la
+// etiqueta singular del módulo traducida ("posible_cliente" en español),
+// pero la regla de workflow mapea el argumento como "lead". Con otro
+// nombre el Map llega vacío ("Value is empty and 'get' function cannot be
+// applied"). Solución: dejar el parámetro como "lead".
+// =====================================================================
+void automation.lead_scoring(Map lead)
+{
+	// La regla pasa el registro como Map; el ID viene en "Leads.ID".
+	leadId = lead.get("Leads.ID").toString();
+	reg = zoho.crm.getRecordById("Leads", leadId.toLong());
+	if(isNull(reg) || reg.isEmpty())
+	{
+		info "lead_scoring: lead " + leadId + " no encontrado";
+		return;
+	}
+	// ---- 1. Motivo normalizado (minúsculas, sin tildes) ----
+	// Deluge no trae "quitar tildes": se hace con replaceAll.
+	consentimiento = ifNull(reg.get("Consentimiento_Salud"), false) == true;
+	motivo = ifNull(reg.get("Motivo_Corto"), "").toString().trim();
+	if(motivo == "")
+	{
+		motivo = ifNull(reg.get("Description"), "").toString().trim();
+	}
+	if(motivo.length() > 200)
+	{
+		motivo = motivo.subString(0, 200);
+	}
+	texto = "";
+	if(consentimiento)
+	{
+		texto = motivo.toLowerCase();
+		texto = texto.replaceAll("á", "a").replaceAll("é", "e").replaceAll("í", "i").replaceAll("ó", "o").replaceAll("ú", "u").replaceAll("ü", "u").replaceAll("ñ", "n");
+	}
+	canal = ifNull(reg.get("Canal"), "").toString().toLowerCase().trim();
+	score = 0;
+	// ---- 2. Urgencia (+30) ----
+	frasesUrgencia = {"me operaron", "post-operatorio", "postoperatorio", "post operatorio", "no puedo caminar", "dolor fuerte", "alta del hospital", "alta hospitalaria", "urgente", "urgencia", "cuanto antes", "lo antes posible", "hoy", "manana"};
+	esUrgente = false;
+	for each  frase in frasesUrgencia
+	{
+		if(texto.contains(frase))
+		{
+			esUrgente = true;
+		}
+	}
+	if(esUrgente)
+	{
+		score = score + 30;
+	}
+	// ---- 3. Canal ----
+	puntosCanal = Map();
+	puntosCanal.put("derivacion_medico", 15);
+	puntosCanal.put("mutua", 12);
+	puntosCanal.put("google_ads", 8);
+	puntosCanal.put("instagram", 6);
+	puntosCanal.put("web", 5);
+	if(puntosCanal.containsKey(canal))
+	{
+		score = score + puntosCanal.get(canal);
+	}
+	else
+	{
+		score = score + 3;
+	}
+	// ---- 4. Mutua o aseguradora (+10) ----
+	mutua = ifNull(reg.get("Mutua"), "").toString().trim();
+	if(mutua == "")
+	{
+		empresa = ifNull(reg.get("Company"), "").toString().trim();
+		if(empresa != "" && empresa.toLowerCase() != "particular")
+		{
+			mutua = empresa;
+		}
+	}
+	if(mutua != "")
+	{
+		score = score + 10;
+	}
+	// ---- 5. Datos completos (+20 / +10) ----
+	email = ifNull(reg.get("Email"), "").toString().trim().toLowerCase();
+	telefono = ifNull(reg.get("Phone"), "").toString().replaceAll(" ", "");
+	nombreOk = ifNull(reg.get("Last_Name"), "").toString().trim() != "";
+	emailOk = email.matches("[^@ ]+@[^@ ]+[.][^@ ]{2,}");
+	telefonoOk = telefono.matches("[+]34[6-9][0-9]{8}");
+	if(nombreOk && emailOk && telefonoOk)
+	{
+		score = score + 20;
+	}
+	else if(nombreOk && (emailOk || telefonoOk))
+	{
+		score = score + 10;
+	}
+	// ---- 6. Área de terapia ----
+	// Orden = prioridad en caso de empate.
+	ordenAreas = {"pediatrica", "neurologica", "suelo_pelvico", "respiratoria", "traumatologia_deportiva"};
+	claves = Map();
+	claves.put("pediatrica", {"hijo", "hija", "nino", "nina", "pediatr", "infantil", "mi bebe", "recien nacido", "gateo", "colegio"});
+	claves.put("neurologica", {"neurolog", "ictus", "cerebral", "parkinson", "esclerosis", "paralisis", "hemiplej", "equilibrio", "temblor", "lesion medular"});
+	claves.put("suelo_pelvico", {"pelvic", "incontinencia", "posparto", "postparto", "embaraz", "prolapso", "vejiga", "matrona", "tras el parto", "despues del parto", "dar a luz"});
+	claves.put("respiratoria", {"respirar", "respirat", "pulmon", "falta de aire", "ahogo", "asma", "bronqu", "oxigeno", "secreciones"});
+	claves.put("traumatologia_deportiva", {"rodilla", "hombro", "tobillo", "ligamento", "menisco", "tendon", "esguince", "fractura", "protesis", "deport", "futbol", "running", "lumbar", "cervical", "contractura", "muscul", "lesion"});
+	area = "general";
+	mejorN = 0;
+	for each  nombreArea in ordenAreas
+	{
+		n = 0;
+		for each  clave in claves.get(nombreArea)
+		{
+			if(texto.contains(clave))
+			{
+				n = n + 1;
+			}
+		}
+		// ">" estricto: en empate gana la primera de la lista.
+		if(n > mejorN)
+		{
+			mejorN = n;
+			area = nombreArea;
+		}
+	}
+	if(area == "general")
+	{
+		pista = ifNull(reg.get("Area_Solicitada"), "").toString().trim();
+		if(ordenAreas.contains(pista))
+		{
+			area = pista;
+		}
+	}
+	puntosArea = Map();
+	puntosArea.put("neurologica", 15);
+	puntosArea.put("traumatologia_deportiva", 12);
+	puntosArea.put("pediatrica", 12);
+	puntosArea.put("suelo_pelvico", 10);
+	puntosArea.put("respiratoria", 10);
+	if(puntosArea.containsKey(area))
+	{
+		score = score + puntosArea.get(area);
+	}
+	// ---- 7. Detalle del motivo (+10 / +5) ----
+	largo = 0;
+	if(consentimiento)
+	{
+		largo = motivo.length();
+	}
+	if(largo >= 80)
+	{
+		score = score + 10;
+	}
+	else if(largo >= 40)
+	{
+		score = score + 5;
+	}
+	if(score > 100)
+	{
+		score = 100;
+	}
+	// ---- 8. Temperatura ----
+	temperatura = "frio";
+	if(score >= 70)
+	{
+		temperatura = "caliente";
+	}
+	else if(score >= 40)
+	{
+		temperatura = "tibio";
+	}
+	// ---- 9. Escribir solo si algo cambió (evita ediciones en cadena) ----
+	cambios = Map();
+	if(ifNull(reg.get("Lead_Score"), "").toString() != score.toString())
+	{
+		cambios.put("Lead_Score", score);
+	}
+	if(ifNull(reg.get("Area_Terapia"), "").toString() != area)
+	{
+		cambios.put("Area_Terapia", area);
+	}
+	temperaturaPrevia = ifNull(reg.get("Temperatura"), "").toString();
+	if(temperaturaPrevia != temperatura)
+	{
+		cambios.put("Temperatura", temperatura);
+	}
+	if(cambios.size() > 0)
+	{
+		resp = zoho.crm.updateRecord("Leads", leadId.toLong(), cambios);
+		info "lead_scoring: " + leadId + " -> score " + score + ", " + temperatura + ", " + area;
+		info resp;
+	}
+	// ---- 10. Tarea para coordinación si pasa a caliente ----
+	// Solo en la transición: así no se duplican tareas al reeditar.
+	if(temperatura == "caliente" && temperaturaPrevia != "caliente")
+	{
+		tarea = Map();
+		tarea.put("Subject", "Llamar a lead caliente (" + score + "/100, " + area + ")");
+		tarea.put("Due_Date", zoho.currentdate.addDay(1).toString("yyyy-MM-dd"));
+		tarea.put("Priority", "High");
+		tarea.put("Status", "Not Started");
+		tarea.put("$se_module", "Leads");
+		tarea.put("What_Id", leadId);
+		// Sin datos clínicos en la tarea: solo score, área y canal.
+		tarea.put("Description", "Canal: " + canal + ". Proponer primera valoración en 24 h.");
+		// Responsable: variable de organización con el ID del usuario de
+		// coordinación (nunca un ID escrito aquí).
+		// En una extensión (sandbox de Sigma) la variable lleva el prefijo
+		// del namespace: p. ej. "clinicaejemplocrm__coordinacion_user_id".
+		// Si no existe, la tarea queda con el propietario por defecto.
+		duenio = ifNull(zoho.crm.getOrgVariable("clinica.coordinacion_user_id"), "").toString().trim();
+		if(duenio != "")
+		{
+			tarea.put("Owner", {"id": duenio});
+		}
+		// Probado en la org: "Tasks" con $se_module = "Leads" y What_Id
+		// como texto crea la tarea ligada al lead.
+		respTarea = zoho.crm.createRecord("Tasks", tarea);
+		info respTarea;
+	}
+}

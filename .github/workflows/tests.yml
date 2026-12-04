@@ -30,13 +30,18 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Generar la data ficticia
-        run: python scripts/generar_data.py
+        run: |
+          python scripts/generar_data.py
+          python scripts/generar_data_clinica.py
+          python scripts/generar_data_captacion.py
 
       - name: Verificar que los workflows se construyen desde el código fuente
         run: |
           python scripts/build_workflow.py
+          python scripts/build_workflow_carpetas.py
+          python scripts/build_workflow_captacion.py
           git diff --exit-code workflows/*.json \
-            || (echo "::error::Los workflows JSON no coinciden con workflows/src/*.js. Corre: python scripts/build_workflow.py" && exit 1)
+            || (echo "::error::Los workflows JSON no coinciden con workflows/src/*.js. Corre: python scripts/build_workflow.py && python scripts/build_workflow_carpetas.py && python scripts/build_workflow_captacion.py" && exit 1)
 
       - name: Correr los tests
         run: python -m pytest tests/ -v

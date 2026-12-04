@@ -1,0 +1,306 @@
+{
+  "id": "clinicaticketprod",
+  "name": "Clínica Ejemplo (ficticia) · Soporte Zoho Desk (producción)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinica/ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-1",
+      "name": "Webhook · Solicitud de soporte",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        300
+      ],
+      "webhookId": "clinica-ejemplo-ticket"
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 200,
+        "options": {}
+      },
+      "id": "zoho-find",
+      "name": "Zoho CRM · Buscar contactos",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        300
+      ],
+      "alwaysOutputData": true,
+      "notes": "Para buscar al paciente por email. Con un CRM grande: HTTP Request a /crm/v6/Contacts/search?email=... Credencial: Zoho OAuth2."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code de n8n — \"Crear ticket\" (soporte tipo Zoho Desk, Clínica Ejemplo ficticia)\n// Espejo en JavaScript de crear_ticket() en src/captacion_clinica.py.\n// La paridad está cubierta por tests/test_paridad_captacion.py.\n// Se inyecta en el workflow con: python scripts/build_workflow_captacion.py\n//\n// El CRM de pacientes demo vive en workflowStaticData (sembrado con 5\n// pacientes sintéticos) para que el flujo funcione SIN credenciales; en\n// producción lo reemplaza el nodo Zoho CRM (búsqueda de contactos).\n// Solo nombre y contacto: nada de datos clínicos.\n\nconst PACIENTES_DEMO = [\n  { id: 'PAC-00001', nombre: 'Paciente Demo Uno', email: 'paciente1@example.com' },\n  { id: 'PAC-00002', nombre: 'Paciente Demo Dos', email: 'paciente2@example.com' },\n  { id: 'PAC-00003', nombre: 'Paciente Demo Tres', email: 'paciente3@example.com' },\n  { id: 'PAC-00004', nombre: 'Paciente Demo Cuatro', email: 'paciente4@example.com' },\n  { id: 'PAC-00005', nombre: 'Paciente Demo Cinco', email: 'paciente5@example.com' },\n];\n\n// Orden = prioridad en caso de empate.\nconst TIPOS_TICKET = ['queja', 'informe_mutua', 'factura', 'reprogramar_cita'];\nconst KEYWORDS_TICKET = {\n  queja: ['queja', 'reclamacion', 'reclamar', 'maltrato', 'mal trato',\n    'insatisfech', 'disconform', 'espera excesiva'],\n  informe_mutua: ['informe', 'mutua', 'aseguradora', 'autorizacion',\n    'poliza', 'volante'],\n  factura: ['factura', 'cobro', 'recibo', 'importe', 'pago', 'cargo'],\n  reprogramar_cita: ['reprogramar', 'cambiar la cita', 'cambiar mi cita',\n    'cambiar cita', 'cambio de cita', 'anular',\n    'cancelar la cita', 'aplazar', 'mover la cita'],\n};\n// 'manana' suelto no vale: \"por la mañana\" es una franja horaria, no urgencia.\nconst PRIORIDAD_ALTA_KW = ['hoy', 'para manana', 'cita manana', 'cita de manana',\n  'urgente', 'mutua rechaza'];\nconst PRIORIDAD_MEDIA_KW = ['error', 'incorrect', 'duplicad', 'pendiente'];\nconst DEPARTAMENTO_TICKET = {\n  queja: 'Dirección',\n  informe_mutua: 'Mutuas y seguros',\n  factura: 'Administración',\n  reprogramar_cita: 'Recepción',\n  consulta_general: 'Atención al paciente',\n};\nconst PRIORIDAD_DESK = { alta: 'High', media: 'Medium', baja: 'Low' };\nconst MAX_DESCRIPCION = 500;\n\n// Quita tildes/diéresis (rango de marcas diacríticas combinantes en escapes Unicode).\nconst sinTildes = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');\n\n// Equivalente al str.title() de Python (ver procesar_lead.js).\nconst titleCase = (s) =>\n  s.normalize('NFC').toLowerCase()\n    .replace(/(^|[^\\p{L}\\p{M}])(\\p{L})/gu, (_, prev, letra) =>\n      prev + letra.toUpperCase());\n\nconst emailOk = (e) => /^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$/.test(e || '');\n\nfunction clasificarTicket(texto) {\n  let mejor = 'consulta_general';\n  let mejorN = 0;\n  for (const tipo of TIPOS_TICKET) {\n    const n = KEYWORDS_TICKET[tipo].filter((k) => texto.includes(k)).length;\n    if (n > mejorN) { mejor = tipo; mejorN = n; }\n  }\n  return mejor;\n}\n\nfunction prioridadTicket(texto, tipo) {\n  if (PRIORIDAD_ALTA_KW.some((k) => texto.includes(k))) return 'alta';\n  if (tipo === 'queja' || tipo === 'informe_mutua' ||\n      PRIORIDAD_MEDIA_KW.some((k) => texto.includes(k))) return 'media';\n  return 'baja';\n}\n\n// ── Ejecución ──\n// En producción los pacientes llegan del nodo Zoho CRM (módulo Contacts);\n// el número de ticket lo asigna Zoho Desk, aquí es solo provisional.\nconst store = { tickets: 0, pacientes: $('Zoho CRM · Buscar contactos').all()\n  .filter((i) => i.json.Email)\n  .map((i) => ({ id: i.json.id,\n    nombre: ((i.json.First_Name || '') + ' ' + (i.json.Last_Name || '')).trim(),\n    email: String(i.json.Email).trim().toLowerCase() })) };\n\nconst salida = [];\n\n// La solicitud viene del webhook: $input trae los contactos del CRM\nfor (const item of $('Webhook · Solicitud de soporte').all()) {\n  const crudo = item.json.body || item.json;   // el webhook entrega el payload en .body\n  const g = (k) => (crudo[k] === null || crudo[k] === undefined ? '' : crudo[k]);\n\n  const email = String(g('email')).trim().toLowerCase();\n  const nombre = titleCase(String(g('nombre')).trim().replace(/\\s+/g, ' '));\n  let asunto = String(g('asunto')).replace(/\\s+/g, ' ').trim();\n  const descripcion = String(g('mensaje')).replace(/\\s+/g, ' ').trim().slice(0, MAX_DESCRIPCION);\n\n  if (!emailOk(email)) {\n    salida.push({ json: { resultado: 'invalido', motivo: 'sin email válido', vinculado: false } });\n    continue;\n  }\n  if (!asunto && !descripcion) {\n    salida.push({ json: { resultado: 'invalido', motivo: 'sin asunto ni mensaje', vinculado: false } });\n    continue;\n  }\n  if (!asunto) asunto = descripcion.slice(0, 60);\n\n  const texto = sinTildes((asunto + ' ' + descripcion).toLowerCase());\n  const tipo = clasificarTicket(texto);\n  const prioridad = prioridadTicket(texto, tipo);\n  const paciente = store.pacientes.find((p) => p.email === email) || null;\n\n  store.tickets += 1;\n\n  const desk = {\n    subject: asunto,\n    description: descripcion,\n    departmentId: 'REEMPLAZAR_ID_DEPTO_' + tipo.toUpperCase(),   // en Desk cada departamento tiene su ID\n    contact: { lastName: nombre || email.split('@')[0], email },\n    priority: PRIORIDAD_DESK[prioridad],\n    channel: 'Web',\n    status: 'Open',\n  };\n  if (paciente) desk.cf = { cf_crm_paciente_id: paciente.id };\n\n  salida.push({\n    json: {\n      resultado: 'ticket',\n      vinculado: paciente !== null,\n      paciente: paciente ? { id: paciente.id, nombre: paciente.nombre } : null,\n      tipo,\n      prioridad,\n      departamento: DEPARTAMENTO_TICKET[tipo],\n      ticket: {\n        id: 'TCK-' + String(store.tickets).padStart(4, '0'),\n        asunto,\n        descripcion,\n        estado: 'Abierto',\n        etiqueta: paciente ? 'vinculado' : 'sin vincular',\n      },\n      zoho_desk: desk,\n    },\n  });\n}\n\nreturn salida;\n"
+      },
+      "id": "code-1",
+      "name": "Crear ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -40,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cv",
+              "leftValue": "={{ String($json.vinculado) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-1",
+      "name": "¿Paciente vinculado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "etiqueta_ticket",
+              "value": "vinculado",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-v",
+      "name": "Ticket · Vinculado al paciente",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t2",
+              "name": "etiqueta_ticket",
+              "value": "sin vincular",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-s",
+      "name": "Ticket · Sin vincular",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://desk.zoho.eu/api/v1/tickets",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "zohoOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "orgId",
+              "value": "REEMPLAZAR_ORG_ID_DESK"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.zoho_desk) }}",
+        "options": {}
+      },
+      "id": "http-desk",
+      "name": "Zoho Desk · Crear ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "notes": "API de Zoho Desk (centro de datos .eu). Placeholders: orgId y, en $json.zoho_desk.departmentId, los IDs de departamento (REEMPLAZAR_ID_DEPTO_*). Credencial OAuth2 con scope Desk.tickets.CREATE asignada en n8n, nunca en el JSON. Los tickets 'sin vincular' llevan etiqueta para que recepción los asocie a mano."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Crear ticket').item.json) }}",
+        "options": {}
+      },
+      "id": "resp-1",
+      "name": "Responder a la landing",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t3",
+              "name": "detalle_accion",
+              "value": "={{ 'Rechazado: ' + $json.motivo }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-no",
+      "name": "Rechazado · Solo log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        560
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook · Solicitud de soporte": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Buscar contactos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM · Buscar contactos": {
+      "main": [
+        [
+          {
+            "node": "Crear ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear ticket": {
+      "main": [
+        [
+          {
+            "node": "¿Paciente vinculado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Paciente vinculado?": {
+      "main": [
+        [
+          {
+            "node": "Ticket · Vinculado al paciente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ticket · Sin vincular",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ticket · Vinculado al paciente": {
+      "main": [
+        [
+          {
+            "node": "Zoho Desk · Crear ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ticket · Sin vincular": {
+      "main": [
+        [
+          {
+            "node": "Zoho Desk · Crear ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho Desk · Crear ticket": {
+      "main": [
+        [
+          {
+            "node": "Responder a la landing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "clinica-ejemplo-prod"
+  },
+  "tags": [
+    {
+      "name": "clinica-ejemplo"
+    },
+    {
+      "name": "soporte"
+    }
+  ]
+}
