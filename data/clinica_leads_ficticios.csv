@@ -1,0 +1,81 @@
+nombre,email,telefono,mensaje,canal,fecha,mutua,consentimiento
+Marta García,marta.garcia31@example.com,0034600099898,"Buenas, ¿me llamáis?",derivacion_medico,2026-11-02T10:30:00,,si
+Inés Díaz,,600 072 183,"Mi madre necesita rehabilitación neurológica de forma regular, ¿tienen plazas por la mañana y cuánto dura cada sesión?",web,2026-11-02T13:15:00,,si
+iván martínez,ivan.martinez23@example.com,0034600066362,"Necesito fisioterapia para el tobillo, juego al fútbol los fines de semana",instagram,2026-11-02T14:15:00,,si
+PABLO LÓPEZ,pablo.lopez52@example.com,+34600082443,"Buenas tardes, ¿podrían enviarme información sobre cómo funciona la primera visita y qué opciones de pago tienen?",web,2026-11-02T16:15:00,,si
+Lucía López,lucia.lopez9@example.com,+34 600 025 253,"Postoperatorio reciente, necesito cita de fisioterapia deportiva urgente",web,2026-11-03T20:30:00,,si
+Iván Torres,ivan.torres51@example.com,600-080-756,"Hace unos meses fui madre y quiero una valoración de suelo pélvico, ¿qué horarios tienen disponibles por las mañanas?",instagram,2026-11-04T11:15:00,,si
+mateo díaz,mateo.diaz40@example.com,600-026-809,Información general sobre vuestras tarifas y si aceptan mutuas,instagram,2026-11-04T16:15:00,,si
+Paula Gómez,,0034600080428,"Necesito fisioterapia para el tobillo, juego al fútbol los fines de semana",google_ads,2026-11-04T19:00:00,Mutua Sintética,si
+Diego Torres,diego.torres36@example.com,+34600084753,Busco ejercicios para mejorar la falta de aire al subir escaleras,derivacion_medico,2026-11-05T13:30:00,,si
+Sergio Díaz,sergio.diaz49@example.com,+34 600 091 520,"Me interesa fisioterapia respiratoria, ¿trabajan con mutuas?",google_ads,2026-11-05T13:30:00,Mutua Sintética,si
+Pablo Moreno,pablo.moreno18@example.com,+34600085569,Información respiratoria,google_ads,2026-11-05T14:15:00,,si
+Adrián Álvarez,adrian.alvarez45@example.com,600 022 777,"Mi bebé necesita una valoración de desarrollo motor, ¿cuándo podríamos ir y qué tenemos que llevar a la primera visita?",instagram,2026-11-05T17:15:00,,si
+Carmen Martínez,carmen.martinez55@example.com,600-073-982,Quiero información sobre fisioterapia de suelo pélvico tras el parto,web,2026-11-06T13:15:00,,si
+diego navarro,diego.navarro2@example.com,600 068 299,"Tras el parto tengo dolor fuerte en la zona pélvica, ¿podéis verme hoy?",mutua,2026-11-06T18:30:00,Mutua Ejemplo,si
+Lucía Romero,lucia.romero28@example.com,600 010 306,Busco ejercicios para mejorar la falta de aire al subir escaleras,derivacion_medico,2026-11-06T19:00:00,,si
+  Rosa   Moreno ,rosa.moreno70@example.com,600-094-636,"Busco matrona o fisio de suelo pélvico, ¿tienen disponibilidad esta semana?",google_ads,2026-11-07T09:00:00,,no
+Álvaro Gil,ALVARO.GIL64@EXAMPLE.COM,,Información sobre fisioterapia deportiva,web,2026-11-07T16:15:00,,si
+Diego Domínguez,DIEGO.DOMINGUEZ62@EXAMPLE.COM,600-024-666,"Fisioterapia respiratoria, precios",derivacion_medico,2026-11-07T18:00:00,,si
+Paula García,PAULA.GARCIA50@EXAMPLE.COM,+34600025853,Consulta para un familiar,web,2026-11-08T13:15:00,,si
+Sergio Domínguez,sergio.dominguez13@example.com,0034600021157,Mi madre tiene el alta del hospital y necesita rehabilitación neurológica cuanto antes,web,2026-11-08T14:30:00,,si
+Iván Pérez,ivan.perez32@example.com,600 000 862,Quiero cita por una lesión de rodilla,web,2026-11-08T16:15:00,,si
+Diego Pérez,diego.perez10@example.com,+34600062706,Mi madre tiene el alta del hospital y necesita rehabilitación neurológica cuanto antes,web,2026-11-09T15:15:00,,si
+Sergio Vega,sergio.vega57@example.com,600 065 881,Información general sobre vuestras tarifas y si aceptan mutuas,web,2026-11-09T17:15:00,,si
+Javier Álvarez,javier.alvarez35@example.com,600 063 412,Información respiratoria,google_ads,2026-11-09T19:30:00,,si
+Rubén Martínez,ruben.martinez54@example.com,600-010-472,Quisiera saber qué servicios ofrecen y cómo pedir cita,mutua,2026-11-10T12:00:00,Seguros Ficticios S.A.,si
+Diego Torres,diego.torres24@example.com,+34 600 023 555,Pedimos información sobre el programa de rehabilitación neurológica y si hay primera valoración sin compromiso,web,2026-11-10T20:15:00,,si
+Javier Álvarez,otro.3@example.com,600 063 412,Información respiratoria,google_ads,2026-11-10T05:30:00,,si
+Pablo Gil,pablo.gil34@example.com,+34 600 010 070,"Mi bebé necesita una valoración de desarrollo motor, ¿cuándo podríamos ir y qué tenemos que llevar a la primera visita?",google_ads,2026-11-10T20:15:00,,si
+marta lópez,marta.lopez60@example.com,+34 600 053 410,Información suelo pélvico,google_ads,2026-11-10T20:15:00,,si
+Iván Gil,ivan.gil47@example.com,0034600016816,"Fisioterapia respiratoria, precios",web,2026-11-10T20:30:00,,si
+  Paula   Moreno ,paula.moreno43@example.com,+34600096477,"Busco matrona o fisio de suelo pélvico, ¿tienen disponibilidad esta semana?",web,2026-11-11T11:00:00,Mutua Sintética,si
+Adrián Díaz,adrian.diaz5@example.com,0034600069257,Me operaron del tobillo y quiero empezar fisioterapia lo antes posible,derivacion_medico,2026-11-11T16:45:00,,si
+pablo martínez,pablo.martinez19@example.com,0034600040283,"Buenas tardes, ¿podrían enviarme información sobre cómo funciona la primera visita y qué opciones de pago tienen?",derivacion_medico,2026-11-12T10:30:00,,si
+Hugo Moreno,,,"Fisioterapia respiratoria, precios",web,2026-11-12T15:00:00,,si
+Adrián Díaz,  ADRIAN.DIAZ5@EXAMPLE.COM ,600-044-886,Me operaron del tobillo y quiero empezar fisioterapia lo antes posible,derivacion_medico,2026-11-12T01:45:00,,si
+Iván Gil,otro.7@example.com,0034600016816,"Fisioterapia respiratoria, precios",web,2026-11-10T22:30:00,,si
+Marta Ruiz,marta.ruiz71@example.com,+34 600 041 169,"Fisioterapia pediátrica, ¿precios?",mutua,2026-11-12T18:45:00,Mutua Sintética,no
+Lucía Sánchez,lucia.sanchez56@example.com,+34 600 095 994,"Mi madre necesita rehabilitación neurológica de forma regular, ¿tienen plazas por la mañana y cuánto dura cada sesión?",web,2026-11-12T19:15:00,,si
+inés lópez,INES.LOPEZ20@EXAMPLE.COM,+34 600 002 317,Cita para mi hija,web,2026-11-12T20:45:00,,si
+Elena Navarro,elena.navarro30@example.com,600 024 166,Cita para mi hija,web,2026-11-13T10:45:00,,si
+Rosa Torres,rosa.torres6@example.com,0034600058822,"Tras el parto tengo dolor fuerte en la zona pélvica, ¿podéis verme hoy?",web,2026-11-13T11:30:00,Aseguradora Demo,si
+Rubén Díaz,ruben.diaz33@example.com,0034600048268,Quisiera información sobre fisioterapia infantil para mi hijo,web,2026-11-13T15:45:00,,si
+Inés Muñoz,ines.munoz53@example.com,+34 600 062 141,"Hola, estoy embarazada y quiero preparar el suelo pélvico, ¿hacen clases individuales y cuánto cuesta cada sesión?",instagram,2026-11-13T15:45:00,Mutua Sintética,si
+Pablo Ruiz,pablo.ruiz17@example.com,+34 600 085 186,Quiero empezar rehabilitación de hombro y ver horarios disponibles,web,2026-11-13T16:15:00,,si
+Iván Álvarez,ivan.alvarez38@example.com,0034600085782,"Mi niña necesita valoración, ¿atienden por las tardes después del colegio?",instagram,2026-11-13T18:30:00,Mutua Sintética,si
+Lucía Domínguez,lucia.dominguez46@example.com,600-034-794,Cita de suelo pélvico,web,2026-11-13T18:45:00,,si
+cristina álvarez,cristina.alvarez26@example.com,0034600028695,"Busco un plan de recuperación para una lesión muscular que me impide entrenar, ¿qué disponibilidad tienen por las tardes?",web,2026-11-13T20:15:00,,si
+Iván Álvarez,  IVAN.ALVAREZ38@EXAMPLE.COM ,0034600004752,"Mi niña necesita valoración, ¿atienden por las tardes después del colegio?",instagram,2026-11-14T04:30:00,Mutua Sintética,si
+Silvia Domínguez,silvia.dominguez1@example.com,600 087 502,"Post-operatorio de hombro, necesito cita urgente",web,2026-11-14T12:30:00,Seguros Ficticios S.A.,si
+Rubén Martínez,ruben.martinez21@example.com,+34 600 086 899,"Mi bebé necesita una valoración de desarrollo motor, ¿cuándo podríamos ir y qué tenemos que llevar a la primera visita?",mutua,2026-11-14T12:30:00,Aseguradora Demo,si
+Pablo Ruiz,otro.5@example.com,600 085 186,Quiero empezar rehabilitación de hombro y ver horarios disponibles,web,2026-11-14T05:15:00,,si
+nuria moreno,nuria.moreno37@example.com,600 098 126,"Precios y horarios, gracias",web,2026-11-14T14:00:00,,si
+Lucía Romero,lucia.romero3@example.com,0034600096887,"Tras el parto tengo dolor fuerte en la zona pélvica, ¿podéis verme hoy?",web,2026-11-14T16:30:00,Mutua Sintética,si
+Rubén Ramos,ruben.ramos11@example.com,0034600075313,Me operaron del tobillo y quiero empezar fisioterapia lo antes posible,web,2026-11-14T20:15:00,,si
+Nuria Gómez,nuria.gomez8@example.com,+34 600 063 379,"Post-operatorio de hombro, necesito cita urgente",mutua,2026-11-15T10:45:00,Mutua Sintética,si
+Iván Moreno,ivan.moreno27@example.com,0034600060918,"Busco rehabilitación neurológica para mi padre, ¿qué horarios tienen?",web,2026-11-15T10:45:00,,si
+Rubén Martínez,otro.1@example.com,600 086 899,"Mi bebé necesita una valoración de desarrollo motor, ¿cuándo podríamos ir y qué tenemos que llevar a la primera visita?",mutua,2026-11-14T18:30:00,Aseguradora Demo,si
+Hugo Vega,hugo.vega4@example.com,+34 600 090 535,"Postoperatorio reciente, necesito cita de fisioterapia deportiva urgente",google_ads,2026-11-15T15:15:00,,si
+Rosa Muñoz,rosa.munoz16@example.com,600-053-294,Consulta para un familiar,web,2026-11-16T09:30:00,,si
+Adrián Domínguez,adrian.dominguez7@example.com,600-037-324,Tengo el alta del hospital y necesito fisioterapia neurológica esta semana,google_ads,2026-11-16T19:30:00,,si
+Nuria Díaz,NURIA.DIAZ14@EXAMPLE.COM,0034600022046,"Hola, me gustaría información sobre rehabilitación de rodilla para volver a hacer running, y saber si trabajan con mutuas",instagram,2026-11-16T20:15:00,,si
+  Inés   Ruiz ,ines.ruiz63@example.com,0034600089745,"Fisioterapia respiratoria, precios",web,2026-11-17T08:30:00,,si
+Pablo García,pablo.garcia42@example.com,600 084 678,"Busco matrona o fisio de suelo pélvico, ¿tienen disponibilidad esta semana?",web,2026-11-17T12:45:00,Aseguradora Demo,si
+mateo navarro,mateo.navarro39@example.com,0034600074659,"Necesito fisioterapia para el tobillo, juego al fútbol los fines de semana",instagram,2026-11-17T13:00:00,,si
+JAVIER PÉREZ,javier.perez48@example.com,+34600088054,"Mi marido tiene falta de aire con el esfuerzo y queremos empezar un programa respiratorio, ¿cómo se pide cita?",web,2026-11-17T16:00:00,,si
+cristina álvarez,cristina.alvarez65@example.com,,"Hola, quisiera conocer los servicios de la clínica, las tarifas por sesión y los horarios de atención, gracias",web,2026-11-17T19:15:00,,si
+Lucía Gil,lucia.gil29@example.com,0034600048551,"Hola, quisiera conocer los servicios de la clínica, las tarifas por sesión y los horarios de atención, gracias",web,2026-11-18T09:00:00,,si
+Sergio Díaz,sergio.diaz59@example.com,0034600003361,"Hola, tengo un hijo de 6 años y quiero información sobre fisioterapia pediátrica, horarios después del colegio y precios",derivacion_medico,2026-11-18T09:30:00,,si
+,nuria.sanchez68@example.com,+34 600 084 489,Información suelo pélvico,web,2026-11-18T12:15:00,,si
+Álvaro García,alvaro.garcia25@example.com,+34 600 080 607,"Quiero información sobre el programa de fisioterapia respiratoria, cuántas sesiones recomiendan y si hay primera valoración",web,2026-11-18T12:30:00,,si
+Nuria Ruiz,nuria.ruiz58@example.com,+34600063968,"Me interesa fisioterapia respiratoria, ¿trabajan con mutuas?",derivacion_medico,2026-11-18T15:15:00,,si
+Cristina Ruiz,CRISTINA.RUIZ12@EXAMPLE.COM,+34 600 082 361,Me operaron de la rodilla la semana pasada y necesito empezar rehabilitación cuanto antes,web,2026-11-18T15:30:00,,si
+Hugo López,hugo.lopez44@example.com,0034600038494,"Buenas, ¿me llamáis?",instagram,2026-11-18T17:30:00,,si
+Mateo Torres,mateo.torres22@example.com,600-015-304,Quisiera información sobre fisioterapia infantil para mi hijo,derivacion_medico,2026-11-19T13:15:00,,si
+Adrián García,adrian.garcia15@example.com,+34600017164,Busco ejercicios para mejorar la falta de aire al subir escaleras,web,2026-11-19T14:00:00,,si
+Cristina Moreno,cristina.moreno61@example.com,0034600027723,Quiero cita por una lesión de rodilla,mutua,2026-11-19T18:00:00,Seguros Ficticios S.A.,si
+Iván García,ivan.garcia41@example.com,+34600026620,"Mi madre necesita rehabilitación neurológica de forma regular, ¿tienen plazas por la mañana y cuánto dura cada sesión?",mutua,2026-11-20T14:15:00,Seguros Ficticios S.A.,si
+Mateo Torres,  MATEO.TORRES22@EXAMPLE.COM ,0034600087060,Quisiera información sobre fisioterapia infantil para mi hijo,derivacion_medico,2026-11-20T05:15:00,,si
+Hugo López,  HUGO.LOPEZ44@EXAMPLE.COM ,+34600085594,"Buenas, ¿me llamáis?",instagram,2026-11-19T07:30:00,,si
+Pablo Álvarez,pablo.alvarez0@example.com,0034600076636,Me operaron del tobillo y quiero empezar fisioterapia lo antes posible,google_ads,2026-11-20T16:45:00,,si

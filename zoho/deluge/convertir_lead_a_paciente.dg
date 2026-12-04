@@ -1,0 +1,152 @@
+// =====================================================================
+// convertir_lead_a_paciente
+// ---------------------------------------------------------------------
+// Disparador : Botón "Convertir en paciente" en la vista de detalle de
+//              Leads (Setup > Personalización > Módulos > Leads >
+//              Enlaces y botones; acción: función).
+// Módulo     : Leads -> Contacts (Pacientes) + Deals (Tratamientos)
+// Entradas   : leadId
+// Salida     : devuelve un texto que el botón muestra a quien lo pulsa.
+//              Efectos: crea el Contacto y el Tratamiento, asigna
+//              Codigo_Paciente correlativo (PAC-00001...), marca
+//              Estado_Paciente = activo y pide la carpeta de Drive.
+// Conexiones : "zoho_crm_conn" (OAuth de Zoho CRM con permiso de
+//              módulos) para la conversión por API REST.
+// Variables  : clinica.ultimo_codigo_paciente (número del último
+//              código usado; sembrar con el máximo de las carpetas
+//              existentes, p. ej. 3200).
+// Estado     : sin probar en una org real; probar en cuenta de
+//              desarrollador antes de usar.
+// ---------------------------------------------------------------------
+// Decisiones y puntos a verificar en la cuenta real:
+//  - La conversión usa invokeurl a la API REST de Zoho CRM (v8) y no la
+//    tarea nativa de Deluge, para no depender de una firma dudosa.
+//    Cambiar el dominio al del centro de datos de la org (aquí EU).
+//  - La respuesta de la conversión puede traer el ID como texto o como
+//    objeto {"id": ...}; el código admite los dos.
+//  - El código correlativo con variable de organización NO es atómico.
+//    Vale para un coordinador pulsando el botón. Si hay varios a la
+//    vez, usar mejor un campo "Autonúmero" con prefijo PAC- (ver
+//    modulos.md) y quitar el paso 5.
+//  - Leads exige Company por defecto: hacerlo opcional en el diseño de
+//    página (paciente = persona, no empresa).
+//  - Sin consentimiento de salud marcado no se convierte.
+// =====================================================================
+string button.convertir_lead_a_paciente(string leadId)
+{
+	lead = zoho.crm.getRecordById("Leads", leadId.toLong());
+	if(isNull(lead) || lead.isEmpty())
+	{
+		return "Lead no encontrado";
+	}
+	// ---- 1. Comprobaciones previas ----
+	if(ifNull(lead.get("$converted"), false) == true)
+	{
+		return "Este lead ya está convertido";
+	}
+	if(ifNull(lead.get("Consentimiento_Salud"), false) != true)
+	{
+		return "Falta el consentimiento de salud: no se puede convertir";
+	}
+	email = ifNull(lead.get("Email"), "").toString().trim().toLowerCase();
+	if(email != "")
+	{
+		existentes = zoho.crm.searchRecords("Contacts", "(Email:equals:" + email + ")");
+		if(existentes.size() > 0)
+		{
+			return "Ya existe un paciente con ese email. Fusionar a mano para no duplicar.";
+		}
+	}
+	area = ifNull(lead.get("Area_Terapia"), "general").toString();
+	// ---- 2. Convertir por API REST (crea Contacto y Tratamiento) ----
+	tratamiento = Map();
+	tratamiento.put("Deal_Name", "Tratamiento " + area);
+	tratamiento.put("Stage", "Activo");
+	tratamiento.put("Closing_Date", zoho.currentdate.toString("yyyy-MM-dd"));
+	datos = Map();
+	datos.put("overwrite", true);
+	datos.put("notify_lead_owner", false);
+	datos.put("notify_new_entity_owner", false);
+	datos.put("Deals", tratamiento);
+	listaDatos = List();
+	listaDatos.add(datos);
+	cuerpo = Map();
+	cuerpo.put("data", listaDatos);
+	cabeceras = Map();
+	cabeceras.put("Content-Type", "application/json");
+	conversion = invokeurl
+	[
+		url :"https://www.zohoapis.eu/crm/v8/Leads/" + leadId + "/actions/convert"
+		type :POST
+		parameters:cuerpo.toString()
+		headers:cabeceras
+		connection:"zoho_crm_conn"
+		detailed:true
+	];
+	if(conversion.get("responseCode").toLong() != 200)
+	{
+		info conversion;
+		return "La conversión falló; revisar el registro de la función";
+	}
+	resultado = conversion.get("responseText").toMap().get("data").get(0);
+	contactoId = resultado.get("Contacts").toString();
+	if(contactoId.startsWith("{"))
+	{
+		contactoId = contactoId.toMap().get("id").toString();
+	}
+	tratamientoId = ifNull(resultado.get("Deals"), "").toString();
+	if(tratamientoId.startsWith("{"))
+	{
+		tratamientoId = tratamientoId.toMap().get("id").toString();
+	}
+	// ---- 3. Código correlativo ----
+	// Hasta 5 intentos por si el siguiente número ya existe.
+	ultimo = ifNull(zoho.crm.getOrgVariable("clinica.ultimo_codigo_paciente"), "0").toString().toLong();
+	codigo = "";
+	numero = ultimo;
+	for each  intento in {1, 2, 3, 4, 5}
+	{
+		if(codigo == "")
+		{
+			numero = numero + 1;
+			relleno = "00000" + numero.toString();
+			candidato = "PAC-" + relleno.subString(relleno.length() - 5);
+			ocupado = zoho.crm.searchRecords("Contacts", "(Codigo_Paciente:equals:" + candidato + ")");
+			if(ocupado.size() == 0)
+			{
+				codigo = candidato;
+			}
+		}
+	}
+	if(codigo == "")
+	{
+		return "Convertido, pero no se pudo asignar código. Asignarlo a mano al paciente " + contactoId;
+	}
+	zoho.crm.setOrgVariable("clinica.ultimo_codigo_paciente", numero.toString());
+	// ---- 4. Completar Paciente y Tratamiento ----
+	// Se escribe explícito en vez de fiarse del mapeo de conversión.
+	paciente = Map();
+	paciente.put("Codigo_Paciente", codigo);
+	paciente.put("Estado_Paciente", "activo");
+	paciente.put("Consentimiento_Salud", true);
+	zoho.crm.updateRecord("Contacts", contactoId.toLong(), paciente);
+	if(tratamientoId != "")
+	{
+		extra = Map();
+		extra.put("Area_Terapia", area);
+		mutua = ifNull(lead.get("Mutua"), "").toString().trim();
+		if(mutua != "")
+		{
+			extra.put("Mutua", mutua);
+		}
+		zoho.crm.updateRecord("Deals", tratamientoId.toLong(), extra);
+	}
+	// ---- 5. Carpeta de Drive ----
+	// Llamada directa: el workflow "al crear contacto" ya se disparó
+	// cuando el contacto aún no tenía código. Si en tu org el
+	// updateRecord anterior también dispara workflows, quitar esta línea
+	// para no crear la carpeta dos veces (la función es idempotente,
+	// pero mejor no depender de ello).
+	estadoCarpeta = standalone.paciente_crear_carpeta_drive(contactoId);
+	return "Paciente " + codigo + " creado. Carpeta: " + estadoCarpeta;
+}

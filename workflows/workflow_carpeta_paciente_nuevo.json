@@ -1,0 +1,342 @@
+{
+  "id": "clinicapacnuevoprod",
+  "name": "Clínica Ejemplo · Carpeta de paciente nuevo (producción)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinica/paciente-nuevo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-1",
+      "name": "Webhook · Paciente nuevo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        300
+      ],
+      "webhookId": "clinica-paciente-nuevo",
+      "notes": "Lo llama Zoho CRM (Deluge/webhook) al crear un Contacto"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "searchMethod": "name",
+        "queryString": "={{ $json.body.codigo_paciente }}",
+        "returnAll": true,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "REEMPLAZAR_ID_CARPETA_HISTORIAS"
+          },
+          "whatToSearch": "folders"
+        },
+        "options": {}
+      },
+      "id": "dr-1",
+      "name": "Drive · Buscar carpeta del paciente",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -240,
+        300
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Google Drive (REEMPLAZAR)"
+        }
+      },
+      "alwaysOutputData": true,
+      "notes": "Si no hay resultados sigue con un item vacío (alwaysOutputData)"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code de n8n — \"Carpeta del paciente nuevo (idempotente)\"\n// Espejo en JavaScript de crear_carpeta_si_falta() en src/emparejar_carpetas.py.\n// La paridad está cubierta por tests/test_paridad_carpetas.py.\n// Se inyecta en el workflow con: python scripts/build_workflow_carpetas.py\n//\n// Decide si hay que crear la carpeta de Drive de un paciente recién dado de alta\n// en el CRM. Idempotente: si el paciente ya tiene folder_id en el CRM, o ya\n// existe una carpeta con su código PAC-xxxxx, NO crea otra.\n// PRIVACIDAD (datos de salud): el CRM solo guarda el ID de la carpeta; el\n// contenido clínico vive en Drive.\n//\nconst RE_CODIGO = /pac[-_ ]?([0-9]{5})/;\n\nfunction extraerCodigo(texto) {\n  const m = RE_CODIGO.exec(String(texto || '').toLowerCase());\n  return m ? 'PAC-' + m[1] : '';\n}\n\n// Índice código → folder_id; si un código aparece dos veces, gana la primera.\nfunction indexarDrive(lista) {\n  const indice = {};\n  for (const c of lista) {\n    const cod = extraerCodigo(c.nombre);\n    if (cod && !(cod in indice)) indice[cod] = c.folder_id || '';\n  }\n  return indice;\n}\n\nconst limpiar = (s) => String(s || '').split(/\\s+/).filter(Boolean).join(' ');\n\n// El bloque FUENTE_DATOS cambia entre demo y producción:\n//   demo → el \"Drive\" es una lista guardada en workflowStaticData (sin credenciales);\n//   prod → el build lo sustituye por la salida del nodo Google Drive (buscar).\n\n// En producción el \"Drive\" es la salida del nodo de búsqueda de Google Drive\n// (carpetas cuyo nombre contiene el código del paciente).\nconst pacientes = [$('Webhook · Paciente nuevo').first().json.body];\nconst driveIndex = indexarDrive(\n  $('Drive · Buscar carpeta del paciente').all()\n    .map((i) => i.json)\n    .filter((j) => j.id)\n    .map((j) => ({ folder_id: j.id, nombre: j.name })));\nfunction crearCarpetaSiFalta(paciente, driveIdx) {\n  const codigo = extraerCodigo(paciente.codigo_paciente);\n  const base = { codigo_paciente: codigo, id_crm: paciente.id_crm || '',\n    nombre_carpeta: '', folder_id: '' };\n  if (!codigo) return { ...base, accion: 'error', motivo: 'sin_codigo_paciente' };\n  const folderCrm = String(paciente.folder_id || '').trim();\n  if (folderCrm) {\n    return { ...base, accion: 'existente', motivo: 'folder_id_en_crm', folder_id: folderCrm };\n  }\n  if (Object.prototype.hasOwnProperty.call(driveIdx, codigo)) {\n    return { ...base, accion: 'existente', motivo: 'codigo_en_drive',\n      folder_id: driveIdx[codigo] };\n  }\n  const nombre = limpiar(paciente.nombre);\n  const apellidos = limpiar(paciente.apellidos);\n  const etiqueta = apellidos && nombre ? `${apellidos}, ${nombre}` : (apellidos || nombre);\n  return { ...base, accion: 'crear', motivo: 'sin_carpeta',\n    nombre_carpeta: `${codigo} - ${etiqueta}` };\n}\n\nconst salida = [];\nfor (const paciente of pacientes) {\n  const r = crearCarpetaSiFalta(paciente, driveIndex);\n  \n  salida.push({ json: r });\n}\nreturn salida;\n"
+      },
+      "id": "cd-1",
+      "name": "Carpeta idempotente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cif",
+              "leftValue": "={{ $json.accion }}",
+              "rightValue": "crear",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-1",
+      "name": "¿Crear carpeta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "operation": "create",
+        "name": "={{ $json.nombre_carpeta }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REEMPLAZAR_ID_CARPETA_HISTORIAS"
+        },
+        "options": {}
+      },
+      "id": "dr-2",
+      "name": "Drive · Crear carpeta",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        500,
+        200
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Google Drive (REEMPLAZAR)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "update",
+        "contactId": "={{ $('Carpeta idempotente').item.json.id_crm }}",
+        "updateFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "Drive_Folder_ID",
+                "value": "={{ $('Drive · Crear carpeta').item.json.id }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "zo-1",
+      "name": "Zoho CRM · Guardar Drive_Folder_ID",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        740,
+        200
+      ],
+      "credentials": {
+        "zohoOAuth2Api": {
+          "id": "REEMPLAZAR_ID_CREDENCIAL",
+          "name": "Zoho CRM (REEMPLAZAR)"
+        }
+      },
+      "notes": "Solo se guarda el ID de la carpeta (RGPD art. 9)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-c-0",
+              "name": "estado",
+              "value": "Carpeta creada",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-c",
+      "name": "Carpeta creada",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-e-0",
+              "name": "estado",
+              "value": "={{ $json.accion === 'error' ? 'Error: ' + $json.motivo : 'Ya existía' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-e",
+      "name": "Ya existía",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        740,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "rp-1",
+      "name": "Responder al webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook · Paciente nuevo": {
+      "main": [
+        [
+          {
+            "node": "Drive · Buscar carpeta del paciente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Buscar carpeta del paciente": {
+      "main": [
+        [
+          {
+            "node": "Carpeta idempotente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpeta idempotente": {
+      "main": [
+        [
+          {
+            "node": "¿Crear carpeta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Crear carpeta?": {
+      "main": [
+        [
+          {
+            "node": "Drive · Crear carpeta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ya existía",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Crear carpeta": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Guardar Drive_Folder_ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM · Guardar Drive_Folder_ID": {
+      "main": [
+        [
+          {
+            "node": "Carpeta creada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpeta creada": {
+      "main": [
+        [
+          {
+            "node": "Responder al webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ya existía": {
+      "main": [
+        [
+          {
+            "node": "Responder al webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "clinica-ejemplo-clinicapacnuevoprod"
+  },
+  "tags": [
+    {
+      "name": "clinica-ejemplo"
+    },
+    {
+      "name": "paciente-nuevo"
+    }
+  ]
+}

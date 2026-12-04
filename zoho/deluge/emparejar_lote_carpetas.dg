@@ -1,0 +1,292 @@
+// =====================================================================
+// emparejar_lote_carpetas
+// ---------------------------------------------------------------------
+// Disparador : Función programada (Setup > Automatización > Programas).
+//              Frecuencia a elegir; cada ejecución procesa UN lote.
+// Módulo     : Contacts, Cola_Revision_Carpetas; lee carpetas de Drive.
+// Entradas   : ninguna. Estado entre ejecuciones en variables de
+//              organización:
+//                clinica.cursor_drive    pageToken de Drive ("" = ciclo nuevo)
+//                clinica.inicio_ciclo    hora UTC de inicio del ciclo en curso
+//                clinica.ultima_marca    hora UTC del último ciclo terminado
+//                clinica.drive_parent_id carpeta padre de pacientes
+// Salida     : vincula carpetas con clave exacta, aplica los resultados
+//              del matching externo y encola el resto en
+//              Cola_Revision_Carpetas. Escribe un resumen con info.
+// Conexiones : "gdrive_clinica" (Drive).
+// Estado     : sin probar en una org real; probar en cuenta de
+//              desarrollador antes de usar.
+// ---------------------------------------------------------------------
+// REPARTO DE TRABAJO (importante):
+//   El matching fuzzy completo de las ~3.200 carpetas existentes se corre
+//   FUERA de Zoho (n8n / Python de este repo: src/emparejar_carpetas.py).
+//   La normalización de aquí es una versión reducida de normalizar_nombre()
+//   de ese archivo: sin quitar sufijos societarios ni segundo apellido. Ese proceso carga sus resultados en
+//   Cola_Revision_Carpetas con Candidato, Score y Franja.
+//   Deluge solo:
+//     A) aplica los resultados "vincular" (>= 0.92) ya cargados,
+//     B) recorre Drive por lotes y procesa las ALTAS NUEVAS:
+//          - clave PAC-00000 exacta en el nombre -> vincular
+//          - sin clave -> encolar en revisión (sin fuzzy aquí)
+//   Motivo: el fuzzy sobre miles de carpetas exige muchas llamadas y
+//   tiempo por ejecución; consultar los límites vigentes de Zoho.
+//
+// Diseño por lotes con cursor:
+//   - Un lote por ejecución (LOTE carpetas). El pageToken de Drive se
+//     guarda en clinica.cursor_drive y la siguiente ejecución sigue ahí.
+//   - Todo es idempotente: antes de actuar se mira si la carpeta ya está
+//     en un paciente o en la cola. Reintentar un lote no duplica nada.
+//   - Al acabar el ciclo, el cursor se vacía y clinica.ultima_marca
+//     guarda cuándo empezó: los ciclos siguientes solo piden carpetas
+//     creadas después (altas nuevas), no las 3.200 otra vez.
+//
+// Verificar primero en la cuenta real: nombres exactos de las variables,
+// zoho.crm.getOrgVariable / setOrgVariable, y toString con zona horaria.
+// Franjas de Cola_Revision_Carpetas: pendiente, vincular (>= 0.92),
+// revision (0.80 a 0.92), sin_pareja (< 0.80).
+// =====================================================================
+void schedule.emparejar_lote_carpetas()
+{
+	LOTE = 100;
+	MAX_APLICAR = 50;
+	padreId = ifNull(zoho.crm.getOrgVariable("clinica.drive_parent_id"), "").toString().trim();
+	if(padreId == "")
+	{
+		info "Falta clinica.drive_parent_id";
+		return;
+	}
+	// =================================================================
+	// A. Aplicar resultados del matching externo (franja "vincular")
+	// =================================================================
+	aplicados = 0;
+	paraAplicar = zoho.crm.searchRecords("Cola_Revision_Carpetas", "((Franja:equals:vincular)and(Resuelto:equals:false))", 1, MAX_APLICAR);
+	for each  item in paraAplicar
+	{
+		candidato = item.get("Candidato");
+		carpetaId = ifNull(item.get("Folder_ID"), "").toString().trim();
+		if(!isNull(candidato) && carpetaId != "")
+		{
+			pacienteId = candidato.get("id").toString();
+			paciente = zoho.crm.getRecordById("Contacts", pacienteId.toLong());
+			actual = ifNull(paciente.get("Drive_Folder_ID"), "").toString().trim();
+			if(actual == "")
+			{
+				// Misma validación que el botón: la carpeta no puede estar ya en otro paciente.
+				otros = zoho.crm.searchRecords("Contacts", "(Drive_Folder_ID:equals:" + carpetaId + ")");
+				if(otros.size() == 0)
+				{
+					zoho.crm.updateRecord("Contacts", pacienteId.toLong(), {"Drive_Folder_ID": carpetaId});
+					cierre = Map();
+					cierre.put("Resuelto", true);
+					cierre.put("Resuelto_Por", "automatico");
+					cierre.put("Fecha_Resolucion", zoho.currentdate.toString("yyyy-MM-dd"));
+					zoho.crm.updateRecord("Cola_Revision_Carpetas", item.get("id").toLong(), cierre);
+					aplicados = aplicados + 1;
+				}
+				else
+				{
+					zoho.crm.updateRecord("Cola_Revision_Carpetas", item.get("id").toLong(), {"Franja": "revision", "Motivo": "La carpeta ya está en otro paciente"});
+				}
+			}
+			else if(actual == carpetaId)
+			{
+				zoho.crm.updateRecord("Cola_Revision_Carpetas", item.get("id").toLong(), {"Resuelto": true, "Resuelto_Por": "automatico", "Fecha_Resolucion": zoho.currentdate.toString("yyyy-MM-dd")});
+			}
+			else
+			{
+				zoho.crm.updateRecord("Cola_Revision_Carpetas", item.get("id").toLong(), {"Franja": "revision", "Motivo": "El paciente ya tiene otra carpeta"});
+			}
+		}
+	}
+	// =================================================================
+	// B. Recorrer Drive: un lote desde el cursor
+	// =================================================================
+	cursor = ifNull(zoho.crm.getOrgVariable("clinica.cursor_drive"), "").toString().trim();
+	marca = ifNull(zoho.crm.getOrgVariable("clinica.ultima_marca"), "").toString().trim();
+	if(cursor == "")
+	{
+		// Ciclo nuevo: anotar cuándo empieza.
+		inicio = zoho.currenttime.toString("yyyy-MM-dd'T'HH:mm:ss", "UTC");
+		zoho.crm.setOrgVariable("clinica.inicio_ciclo", inicio);
+	}
+	q = "'" + padreId + "' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false";
+	if(marca != "")
+	{
+		// Con el cursor en marcha la consulta tiene que ser idéntica a la
+		// que lo generó: por eso ultima_marca solo cambia al cerrar ciclo.
+		q = q + " and createdTime > '" + marca + "'";
+	}
+	params = Map();
+	params.put("q", q);
+	params.put("pageSize", LOTE.toString());
+	params.put("fields", "nextPageToken,files(id,name)");
+	params.put("orderBy", "createdTime");
+	params.put("supportsAllDrives", "true");
+	params.put("includeItemsFromAllDrives", "true");
+	if(cursor != "")
+	{
+		params.put("pageToken", cursor);
+	}
+	pagina = invokeurl
+	[
+		url :"https://www.googleapis.com/drive/v3/files"
+		type :GET
+		parameters:params
+		connection:"gdrive_clinica"
+		detailed:true
+	];
+	if(pagina.get("responseCode").toLong() != 200)
+	{
+		// No se toca el cursor: la próxima ejecución reintenta el mismo lote.
+		// Si el token caducó, vaciar clinica.cursor_drive: el reproceso es seguro.
+		info "Drive respondió con error; se reintenta en la próxima ejecución";
+		info pagina;
+		return;
+	}
+	cuerpoPagina = pagina.get("responseText").toMap();
+	carpetas = ifNull(cuerpoPagina.get("files"), List());
+	vinculadas = 0;
+	encoladas = 0;
+	yaVistas = 0;
+	conflictos = 0;
+	for each  carpeta in carpetas
+	{
+		carpetaId = carpeta.get("id").toString();
+		nombre = carpeta.get("name").toString();
+		// ---- Idempotencia: ¿ya está en un paciente? ----
+		enPaciente = zoho.crm.searchRecords("Contacts", "(Drive_Folder_ID:equals:" + carpetaId + ")");
+		// ---- ¿ya está en la cola? ----
+		enCola = List();
+		if(enPaciente.size() == 0)
+		{
+			enCola = zoho.crm.searchRecords("Cola_Revision_Carpetas", "(Folder_ID:equals:" + carpetaId + ")");
+		}
+		if(enPaciente.size() > 0 || enCola.size() > 0)
+		{
+			yaVistas = yaVistas + 1;
+		}
+		else
+		{
+			// ---- Clave PAC-00000 en cualquier parte del nombre ----
+			// Mismo criterio que extraer_codigo() del Python: "pac", un
+			// separador opcional (- _ espacio) y 5 dígitos, sin mirar
+			// mayúsculas. Se toma la primera aparición.
+			clave = "";
+			minusculas = nombre.toLowerCase();
+			pos = minusculas.indexOf("pac");
+			if(pos >= 0)
+			{
+				resto = minusculas.subString(pos + 3);
+				if(resto.startsWith("-") || resto.startsWith("_") || resto.startsWith(" "))
+				{
+					resto = resto.subString(1);
+				}
+				if(resto.length() >= 5 && resto.subString(0, 5).matches("[0-9]{5}"))
+				{
+					clave = "PAC-" + resto.subString(0, 5);
+				}
+			}
+			motivo = "";
+			candidatoId = "";
+			if(clave != "")
+			{
+				pacientes = zoho.crm.searchRecords("Contacts", "(Codigo_Paciente:equals:" + clave + ")");
+				if(pacientes.size() == 1)
+				{
+					p = pacientes.get(0);
+					if(ifNull(p.get("Drive_Folder_ID"), "").toString().trim() == "")
+					{
+						zoho.crm.updateRecord("Contacts", p.get("id").toLong(), {"Drive_Folder_ID": carpetaId});
+						vinculadas = vinculadas + 1;
+					}
+					else
+					{
+						candidatoId = p.get("id").toString();
+						motivo = "El paciente " + clave + " ya tiene otra carpeta";
+					}
+				}
+				else if(pacientes.size() > 1)
+				{
+					motivo = "Código " + clave + " repetido en varios pacientes";
+				}
+				else
+				{
+					motivo = "Código " + clave + " sin paciente en el CRM";
+				}
+			}
+			else
+			{
+				motivo = "Sin código en el nombre; pendiente de matching externo";
+			}
+			// ---- Sin vincular: a la cola ----
+			if(motivo != "")
+			{
+				// Misma normalización simple que el Python: minúsculas,
+				// sin tildes, tokens ordenados (se quita el código si lo hay).
+				n = nombre.toLowerCase();
+				n = n.replaceAll("á", "a").replaceAll("é", "e").replaceAll("í", "i").replaceAll("ó", "o").replaceAll("ú", "u").replaceAll("ü", "u").replaceAll("ñ", "n");
+				n = n.replaceAll("pac[-_ ]?[0-9]{5}", " ");
+				n = n.replaceAll("[^a-z0-9 ]", " ").replaceAll(" +", " ").trim();
+				// Palabras de ruido como en el Python ("copia", "duplicado").
+				tokens = List();
+				for each  palabra in n.toList(" ")
+				{
+					if(palabra != "" && palabra != "copia" && palabra != "duplicado")
+					{
+						tokens.add(palabra);
+					}
+				}
+				tokens.sort(true);
+				nombreNormalizado = tokens.toString(" ");
+				franja = "pendiente";
+				if(clave != "")
+				{
+					franja = "revision";
+				}
+				// Nombre repetido en otra carpeta sin resolver: ambas a revisión.
+				if(nombreNormalizado != "")
+				{
+					repetidas = zoho.crm.searchRecords("Cola_Revision_Carpetas", "((Nombre_Normalizado:equals:" + nombreNormalizado + ")and(Resuelto:equals:false))");
+					if(repetidas.size() > 0)
+					{
+						franja = "revision";
+						motivo = "Nombre repetido en otra carpeta";
+						conflictos = conflictos + 1;
+						for each  r in repetidas
+						{
+							zoho.crm.updateRecord("Cola_Revision_Carpetas", r.get("id").toLong(), {"Franja": "revision", "Motivo": "Nombre repetido en otra carpeta"});
+						}
+					}
+				}
+				fila = Map();
+				fila.put("Name", nombre);
+				fila.put("Folder_ID", carpetaId);
+				fila.put("Nombre_Normalizado", nombreNormalizado);
+				fila.put("Franja", franja);
+				fila.put("Motivo", motivo);
+				fila.put("Resuelto", false);
+				if(candidatoId != "")
+				{
+					fila.put("Candidato", {"id": candidatoId});
+				}
+				zoho.crm.createRecord("Cola_Revision_Carpetas", fila);
+				encoladas = encoladas + 1;
+			}
+		}
+	}
+	// =================================================================
+	// C. Mover o cerrar el cursor
+	// =================================================================
+	siguiente = ifNull(cuerpoPagina.get("nextPageToken"), "").toString();
+	if(siguiente != "")
+	{
+		zoho.crm.setOrgVariable("clinica.cursor_drive", siguiente);
+	}
+	else
+	{
+		// Ciclo completo: el próximo solo mirará altas posteriores.
+		zoho.crm.setOrgVariable("clinica.ultima_marca", ifNull(zoho.crm.getOrgVariable("clinica.inicio_ciclo"), "").toString());
+		zoho.crm.setOrgVariable("clinica.cursor_drive", "");
+	}
+	info "emparejar_lote: aplicados=" + aplicados + " carpetas=" + carpetas.size() + " vinculadas=" + vinculadas + " encoladas=" + encoladas + " ya_vistas=" + yaVistas + " repetidas=" + conflictos + " ciclo_cerrado=" + (siguiente == "");
+}
