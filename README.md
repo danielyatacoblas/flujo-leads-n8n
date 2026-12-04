@@ -225,9 +225,11 @@ Todo lo de Zoho está en [`zoho/`](zoho/):
 
 ## Video de la clínica
 
-Próximamente: `docs/video-clinica.mp4` (aún no existe).
+Recorrido de casi 3 minutos, con capturas reales: formulario, n8n, tickets, carpetas de Drive y la org de Zoho CRM con la función Deluge disparada por la regla de workflow.
 
-<!-- Cuando exista: [docs/video-clinica.mp4](docs/video-clinica.mp4) -->
+![Vista previa del video de la clínica](docs/video-clinica.gif)
+
+Video completo: [docs/video-clinica.mp4](docs/video-clinica.mp4) (1280x720, sin audio).
 
 ---
 
