@@ -1,0 +1,82 @@
+// =====================================================================
+// vincular_ticket_desk
+// ---------------------------------------------------------------------
+// Disparador : función personalizada de un workflow de Zoho Desk
+//              ("al crear ticket"), o paso de Zoho Flow. Zoho Desk -> CRM.
+// Módulo     : lee Contacts (Pacientes) y Deals (Tratamientos)
+// Entradas   : emailPaciente (email del solicitante del ticket)
+// Salida     : Map con
+//                encontrado (bool), ambiguo (bool),
+//                paciente_id, codigo_paciente,
+//                tratamiento_id, tratamiento_nombre
+//              Quien llama lo escribe en campos del ticket, p. ej.
+//              cf_crm_paciente_id. El contenido del ticket se queda en
+//              Desk: aquí no se lee ni se copia nada clínico.
+// Conexiones : "zoho_crm_conn" (permiso de lectura de módulos CRM). Fuera
+//              de CRM, zoho.crm.* necesita el nombre de la conexión
+//              como último parámetro.
+// Estado     : sin probar en una org real; probar en cuenta de
+//              desarrollador antes de usar.
+// ---------------------------------------------------------------------
+// Reglas:
+//  - Busca por email exacto en minúsculas. Si hay más de un paciente con
+//    el mismo email (familia que comparte correo), devuelve ambiguo=true
+//    y no elige: que lo decida una persona.
+//  - "Tratamiento activo" = Deal del paciente cuya etapa no es Alta ni
+//    Cerrado. Si hay varios activos, devuelve el más reciente.
+//
+// Uso desde el workflow de Desk (esquema):
+//   r = standalone.vincular_ticket_desk(ticket.get("email"));
+//   if(r.get("encontrado") == true) { ...actualizar campo del ticket... }
+// =====================================================================
+map standalone.vincular_ticket_desk(string emailPaciente)
+{
+	salida = Map();
+	salida.put("encontrado", false);
+	salida.put("ambiguo", false);
+	email = ifNull(emailPaciente, "").toString().trim().toLowerCase();
+	if(email == "")
+	{
+		return salida;
+	}
+	// Paréntesis y comas rompen el criterio de búsqueda de CRM. Un email
+	// real no los lleva: si aparecen, se trata como "no encontrado".
+	if(email.contains("(") || email.contains(")") || email.contains(","))
+	{
+		return salida;
+	}
+	pacientes = zoho.crm.searchRecords("Contacts", "(Email:equals:" + email + ")", 1, 5, "zoho_crm_conn");
+	if(pacientes.size() == 0)
+	{
+		return salida;
+	}
+	if(pacientes.size() > 1)
+	{
+		salida.put("ambiguo", true);
+		return salida;
+	}
+	paciente = pacientes.get(0);
+	salida.put("encontrado", true);
+	salida.put("paciente_id", paciente.get("id"));
+	salida.put("codigo_paciente", ifNull(paciente.get("Codigo_Paciente"), ""));
+	// ---- Tratamiento activo ----
+	// Deals se relaciona con Contacts por el lookup Contact_Name.
+	tratamientos = zoho.crm.searchRecords("Deals", "(Contact_Name:equals:" + paciente.get("id") + ")", 1, 20, "zoho_crm_conn");
+	mejorFecha = "";
+	for each  t in tratamientos
+	{
+		etapa = ifNull(t.get("Stage"), "").toString();
+		if(etapa != "Alta" && etapa != "Cerrado")
+		{
+			// Created_Time en ISO: la comparación de texto ordena bien.
+			creado = ifNull(t.get("Created_Time"), "").toString();
+			if(creado > mejorFecha)
+			{
+				mejorFecha = creado;
+				salida.put("tratamiento_id", t.get("id"));
+				salida.put("tratamiento_nombre", ifNull(t.get("Deal_Name"), ""));
+			}
+		}
+	}
+	return salida;
+}

@@ -1,0 +1,319 @@
+{
+  "id": "clinicacarpetasdemo",
+  "name": "Clínica Ejemplo · Emparejar carpetas Drive ↔ CRM (DEMO sin credenciales)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "DATOS SINTÉTICOS de una clínica ficticia. Privacidad (RGPD art. 9): en el CRM solo vive el ID de la carpeta (Drive_Folder_ID); el contenido clínico se queda en Drive.",
+        "height": 160,
+        "width": 360
+      },
+      "id": "n-0",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "mt-1",
+      "name": "Al ejecutar (manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// DATOS 100% SINTÉTICOS (clínica ficticia): muestra reducida de\n// data/clinica_*.csv, embebida para que el workflow corra sin archivos\n// ni credenciales. Regenerar con: python scripts/build_workflow_carpetas.py\nconst datos = {\"pacientes\":[{\"id_crm\":\"crm_000047\",\"codigo_paciente\":\"PAC-00047\",\"nombre\":\"Pedro\",\"apellidos\":\"Domínguez Ramírez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000054\",\"codigo_paciente\":\"PAC-00054\",\"nombre\":\"Mónica\",\"apellidos\":\"Márquez Santiago\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000085\",\"codigo_paciente\":\"PAC-00085\",\"nombre\":\"Irene\",\"apellidos\":\"Rodríguez Iglesias\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000139\",\"codigo_paciente\":\"PAC-00139\",\"nombre\":\"Nicolás\",\"apellidos\":\"Rojas Montero\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000171\",\"codigo_paciente\":\"PAC-00171\",\"nombre\":\"Clara\",\"apellidos\":\"Navarro López\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000181\",\"codigo_paciente\":\"PAC-00181\",\"nombre\":\"Verónica\",\"apellidos\":\"Fuentes Rubio\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000235\",\"codigo_paciente\":\"PAC-00235\",\"nombre\":\"Isabel\",\"apellidos\":\"Marín Ramírez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000254\",\"codigo_paciente\":\"PAC-00254\",\"nombre\":\"Ricardo\",\"apellidos\":\"González Ramos\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000414\",\"codigo_paciente\":\"PAC-00414\",\"nombre\":\"Teresa\",\"apellidos\":\"Jiménez Ferrer\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000416\",\"codigo_paciente\":\"PAC-00416\",\"nombre\":\"Isabel\",\"apellidos\":\"Marín González\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000477\",\"codigo_paciente\":\"PAC-00477\",\"nombre\":\"Óscar\",\"apellidos\":\"López Marín\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000484\",\"codigo_paciente\":\"PAC-00484\",\"nombre\":\"Diego\",\"apellidos\":\"Cabrera Núñez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000582\",\"codigo_paciente\":\"PAC-00582\",\"nombre\":\"Nicolás\",\"apellidos\":\"Iglesias Martín\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000597\",\"codigo_paciente\":\"PAC-00597\",\"nombre\":\"Sergio\",\"apellidos\":\"Gil Moya\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000711\",\"codigo_paciente\":\"PAC-00711\",\"nombre\":\"Rubén\",\"apellidos\":\"Rodríguez Méndez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000734\",\"codigo_paciente\":\"PAC-00734\",\"nombre\":\"Alejandro\",\"apellidos\":\"Cabrera Aguilar\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000736\",\"codigo_paciente\":\"PAC-00736\",\"nombre\":\"Ana\",\"apellidos\":\"Méndez Cruz\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000926\",\"codigo_paciente\":\"PAC-00926\",\"nombre\":\"Laura\",\"apellidos\":\"González Alonso\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000956\",\"codigo_paciente\":\"PAC-00956\",\"nombre\":\"Raúl\",\"apellidos\":\"Gutiérrez Gil\",\"folder_id\":\"\"},{\"id_crm\":\"crm_000999\",\"codigo_paciente\":\"PAC-00999\",\"nombre\":\"Pedro\",\"apellidos\":\"Santiago Durán\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001035\",\"codigo_paciente\":\"PAC-01035\",\"nombre\":\"Juan\",\"apellidos\":\"Ortega Peña\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001045\",\"codigo_paciente\":\"PAC-01045\",\"nombre\":\"Carmen\",\"apellidos\":\"Vargas Flores\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001054\",\"codigo_paciente\":\"PAC-01054\",\"nombre\":\"Nicolás\",\"apellidos\":\"León Soler\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001119\",\"codigo_paciente\":\"PAC-01119\",\"nombre\":\"Carlos\",\"apellidos\":\"López Campos\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001136\",\"codigo_paciente\":\"PAC-01136\",\"nombre\":\"Raquel\",\"apellidos\":\"Alonso Montero\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001141\",\"codigo_paciente\":\"PAC-01141\",\"nombre\":\"Eduardo\",\"apellidos\":\"Soto Díaz\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001204\",\"codigo_paciente\":\"PAC-01204\",\"nombre\":\"Tomás\",\"apellidos\":\"Cano Vargas\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001255\",\"codigo_paciente\":\"PAC-01255\",\"nombre\":\"Julián\",\"apellidos\":\"Santos Marzínez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001345\",\"codigo_paciente\":\"PAC-01345\",\"nombre\":\"Pilar\",\"apellidos\":\"Vicente Santos\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001401\",\"codigo_paciente\":\"PAC-01401\",\"nombre\":\"Blanca\",\"apellidos\":\"Cruz Carrasco\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001429\",\"codigo_paciente\":\"PAC-01429\",\"nombre\":\"Nicolás\",\"apellidos\":\"Herrero Ferrer\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001453\",\"codigo_paciente\":\"PAC-01453\",\"nombre\":\"Javier\",\"apellidos\":\"Suárez Muñoz\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001550\",\"codigo_paciente\":\"PAC-01550\",\"nombre\":\"Miguel\",\"apellidos\":\"Moreno Vázquez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001668\",\"codigo_paciente\":\"PAC-01668\",\"nombre\":\"Eduardo\",\"apellidos\":\"Esteban Medina\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001691\",\"codigo_paciente\":\"PAC-01691\",\"nombre\":\"Julián\",\"apellidos\":\"Santos Martínez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001777\",\"codigo_paciente\":\"PAC-01777\",\"nombre\":\"Carlos\",\"apellidos\":\"Reyes Garrido\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001857\",\"codigo_paciente\":\"PAC-01857\",\"nombre\":\"Eduardo\",\"apellidos\":\"Ramírez Ibáñez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001902\",\"codigo_paciente\":\"PAC-01902\",\"nombre\":\"Eva\",\"apellidos\":\"Domínguez Reyes\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001925\",\"codigo_paciente\":\"PAC-01925\",\"nombre\":\"Adriana\",\"apellidos\":\"Gallego Flores\",\"folder_id\":\"\"},{\"id_crm\":\"crm_001937\",\"codigo_paciente\":\"PAC-01937\",\"nombre\":\"Andrés\",\"apellidos\":\"Díez Gallego\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002006\",\"codigo_paciente\":\"PAC-02006\",\"nombre\":\"Carlos\",\"apellidos\":\"Reyes Garrido\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002047\",\"codigo_paciente\":\"PAC-02047\",\"nombre\":\"Blanca\",\"apellidos\":\"Cruz Vega\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002048\",\"codigo_paciente\":\"PAC-02048\",\"nombre\":\"Teresa\",\"apellidos\":\"Campos Rubio\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002083\",\"codigo_paciente\":\"PAC-02083\",\"nombre\":\"Óscar\",\"apellidos\":\"López Marín\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002084\",\"codigo_paciente\":\"PAC-02084\",\"nombre\":\"Irene\",\"apellidos\":\"Bravo Moya\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002090\",\"codigo_paciente\":\"PAC-02090\",\"nombre\":\"Andrés\",\"apellidos\":\"Herrera Jiménez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002162\",\"codigo_paciente\":\"PAC-02162\",\"nombre\":\"Paula\",\"apellidos\":\"Hernández Núñez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002168\",\"codigo_paciente\":\"PAC-02168\",\"nombre\":\"Lucía\",\"apellidos\":\"Santos Méndez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002181\",\"codigo_paciente\":\"PAC-02181\",\"nombre\":\"Luis\",\"apellidos\":\"Bravo Hidalgo\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002184\",\"codigo_paciente\":\"PAC-02184\",\"nombre\":\"Hugo\",\"apellidos\":\"Martínez Arias\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002233\",\"codigo_paciente\":\"PAC-02233\",\"nombre\":\"Sara\",\"apellidos\":\"Guerrero Vicente\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002259\",\"codigo_paciente\":\"PAC-02259\",\"nombre\":\"Pilar\",\"apellidos\":\"Pascual Álvarez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002281\",\"codigo_paciente\":\"PAC-02281\",\"nombre\":\"Adriana\",\"apellidos\":\"Gallego Flores\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002433\",\"codigo_paciente\":\"PAC-02433\",\"nombre\":\"Nicolás\",\"apellidos\":\"Iglesias Mhrtín\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002472\",\"codigo_paciente\":\"PAC-02472\",\"nombre\":\"Javier\",\"apellidos\":\"Carmona Bravo\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002522\",\"codigo_paciente\":\"PAC-02522\",\"nombre\":\"Jorge\",\"apellidos\":\"González Ferrer\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002550\",\"codigo_paciente\":\"PAC-02550\",\"nombre\":\"Nicolás\",\"apellidos\":\"Guerrero Sánchez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002595\",\"codigo_paciente\":\"PAC-02595\",\"nombre\":\"Andrés\",\"apellidos\":\"Herrera Jiméeez\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002670\",\"codigo_paciente\":\"PAC-02670\",\"nombre\":\"Natalia\",\"apellidos\":\"Herrera Bravo\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002672\",\"codigo_paciente\":\"PAC-02672\",\"nombre\":\"Alejandro\",\"apellidos\":\"Durán Velasco\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002685\",\"codigo_paciente\":\"PAC-02685\",\"nombre\":\"Víctor\",\"apellidos\":\"Martínez Ruiz\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002774\",\"codigo_paciente\":\"PAC-02774\",\"nombre\":\"Isabel\",\"apellidos\":\"Peña Lorenzo\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002777\",\"codigo_paciente\":\"PAC-02777\",\"nombre\":\"Nicolás\",\"apellidos\":\"Santana Velasco\",\"folder_id\":\"\"},{\"id_crm\":\"crm_002969\",\"codigo_paciente\":\"PAC-02969\",\"nombre\":\"Beatriz\",\"apellidos\":\"Giménez Domínguez\",\"folder_id\":\"\"}],\"carpetas\":[{\"folder_id\":\"drv_3bdlfvitiilou8\",\"nombre\":\"Nicolás León Soler (PAC-01054)\"},{\"folder_id\":\"drv_uvit8h8jmond5v\",\"nombre\":\"Nidolás Herrero Frerer\"},{\"folder_id\":\"drv_cue1g8ysnthnwd\",\"nombre\":\"PAC-01204\"},{\"folder_id\":\"drv_egd4auefoaw3qr\",\"nombre\":\"Sara Guerrero Vicente\"},{\"folder_id\":\"drv_csqfh407cmw47k\",\"nombre\":\"Domínguez Ramírez, Pedro\"},{\"folder_id\":\"drv_urmanv4cczbdih\",\"nombre\":\"Fuentes Gómez, Ana\"},{\"folder_id\":\"drv_m0p5upgw84e162\",\"nombre\":\"PAC-01902 - Eva Domínguez Reyes\"},{\"folder_id\":\"drv_n6chc7eh2sigj9\",\"nombre\":\"Isabel Lorenzo Carrasco\"},{\"folder_id\":\"drv_9jckf95ro1pug0\",\"nombre\":\"EDUARDO RAMÍREZ IBÁÑEZ\"},{\"folder_id\":\"drv_j8wnbcopfiyo30\",\"nombre\":\"Hugo Martínez Arias\"},{\"folder_id\":\"drv_e3uzvoj67uvoqi\",\"nombre\":\"PAC-02550 - Nicolás Guerrero Sánchez\"},{\"folder_id\":\"drv_lajasn13vvum8p\",\"nombre\":\"PAC-00414 - Teresa Jiménez Ferrer\"},{\"folder_id\":\"drv_42rheynurlxmvw\",\"nombre\":\"Miguel Moreno\"},{\"folder_id\":\"drv_8fl5454hytqhfm\",\"nombre\":\"IRENE RODRIGUEZ IGLESIAS\"},{\"folder_id\":\"drv_lur8notsn0jzrv\",\"nombre\":\"Anr Méndez Cruz\"},{\"folder_id\":\"drv_dimoybl177cef5\",\"nombre\":\"Marta Herrera Carmona\"},{\"folder_id\":\"drv_n1wqyv1lq08y07\",\"nombre\":\"Durán Velasco, Alejandro\"},{\"folder_id\":\"drv_0lyed7j09wewft\",\"nombre\":\"Verónica Fuentes Rubio\"},{\"folder_id\":\"drv_3kdczyn2wq60fz\",\"nombre\":\"Raquel Alouso Montero\"},{\"folder_id\":\"drv_0asadks0swnzfw\",\"nombre\":\"PAC-00254\"},{\"folder_id\":\"drv_qefok4onxzkd42\",\"nombre\":\"PAC-00999 - Pedro Santiago Durán\"},{\"folder_id\":\"drv_b9er9289xqeq8q\",\"nombre\":\"PILAR VICENTE SANTOS\"},{\"folder_id\":\"drv_b7kwvuo6ueuf6a\",\"nombre\":\"jorge gonzalez ferrer\"},{\"folder_id\":\"drv_s4alcyvl2igyen\",\"nombre\":\"Óscar López Marín\"},{\"folder_id\":\"drv_oac6systgxd9rn\",\"nombre\":\"Bravo Moya, Irene\"},{\"folder_id\":\"drv_4odtg97ucufz8c\",\"nombre\":\"Mónica Márquez Santiago\"},{\"folder_id\":\"drv_3y7ztgt54m6nwi\",\"nombre\":\"González Alonso, Laura\"},{\"folder_id\":\"drv_8h2dwczro9useu\",\"nombre\":\"Carmne Vargas Flores\"},{\"folder_id\":\"drv_ikeqnn264z16sn\",\"nombre\":\"Rubén Rodríguez Méndez\"},{\"folder_id\":\"drv_odaz5dumq0cr8a\",\"nombre\":\"NICOLAS ROJAS MONTERO\"},{\"folder_id\":\"drv_1vova8lbus05rs\",\"nombre\":\"PAC-01668 - Eduardo Esteban Medina\"},{\"folder_id\":\"drv_0z8rvd8b7rvr7k\",\"nombre\":\"López Campos, Carlos\"},{\"folder_id\":\"drv_382a53ow29i885\",\"nombre\":\"Lucía Santos Méndez\"},{\"folder_id\":\"drv_3rjhlhso7lbcic\",\"nombre\":\"Silvia González Aguilar\"},{\"folder_id\":\"drv_xdrafx7v2qc2ur\",\"nombre\":\"Paula Hernández Núñez\"},{\"folder_id\":\"drv_3xrzfefjja81z1\",\"nombre\":\"Andrés Díez Gallkego\"},{\"folder_id\":\"drv_hwt1rm3ag1voxd\",\"nombre\":\"Javier Carmona Bravoo\"},{\"folder_id\":\"drv_gvpsphf1tipz0b\",\"nombre\":\"Diego Cabrera Núñez\"},{\"folder_id\":\"drv_va380rmws520wz\",\"nombre\":\"EDUARDO SOTO DÍAZ\"},{\"folder_id\":\"drv_5zxf46sn6a1zyt\",\"nombre\":\"Raúl Gutiérrez il\"},{\"folder_id\":\"drv_dqejlf0phiw4xs\",\"nombre\":\"Cabrera Aguilar, Alejandro\"},{\"folder_id\":\"drv_b1v9f89os9uhg9\",\"nombre\":\"Bravo Hidalgo, Luis\"},{\"folder_id\":\"drv_n389cpevacrwzt\",\"nombre\":\"JAVIER SUÁREZ MUÑOZ\"},{\"folder_id\":\"drv_rln4ruhi9xgu3n\",\"nombre\":\"Beatriz Giménel Domíngue\"},{\"folder_id\":\"drv_1fxpot32e89faq\",\"nombre\":\"Pilar Pascual Álvarez (PAC-02259)\"},{\"folder_id\":\"drv_zi4gliturej069\",\"nombre\":\"Juan Ortega\"},{\"folder_id\":\"drv_cc03b2dzxfqo6x\",\"nombre\":\"Teresa Campop Rubio\"},{\"folder_id\":\"drv_nck20qb85d7j7r\",\"nombre\":\"eSrgio Gil Moya\"},{\"folder_id\":\"drv_nokrbgl61zukfn\",\"nombre\":\"Nicolás Santana\"},{\"folder_id\":\"drv_k33b2gbvmufedv\",\"nombre\":\"PAC-02774\"},{\"folder_id\":\"drv_wh4dd3jwcvii8z\",\"nombre\":\"Martínez Ruiz, Víctor\"},{\"folder_id\":\"drv_f2j8vn3yz1xb7g\",\"nombre\":\"Clara Navarro\"},{\"folder_id\":\"drv_5hr3cn9cu5kih1\",\"nombre\":\"Natalia Herrera Bravo\"},{\"folder_id\":\"drv_e82xhk3ntqopdy\",\"nombre\":\"Vázquez Pastor, Alejandro\"},{\"folder_id\":\"drv_xgqkmorqhdpibm\",\"nombre\":\"Montero Carmona, Marcos\"},{\"folder_id\":\"drv_euq4fiizzcid1l\",\"nombre\":\"fernando gutierrez blanco\"},{\"folder_id\":\"drv_3kf7z4f8gmifd0\",\"nombre\":\"Isabel Navarro Sanz\"},{\"folder_id\":\"drv_nv4ksjqncxwr1y\",\"nombre\":\"Víctor Martínez Ruiz\"},{\"folder_id\":\"drv_9yi70y20udjnqu\",\"nombre\":\"Rojas Montero, Nicolás\"},{\"folder_id\":\"drv_lpjipww1tnni5w\",\"nombre\":\"Nicolás Iglesias Mlrtín\"},{\"folder_id\":\"drv_p0yji6zbwve6mu\",\"nombre\":\"Isabel Marín\"},{\"folder_id\":\"drv_82va8zqhaeeopj\",\"nombre\":\"Adriana Gallego Flores\"},{\"folder_id\":\"drv_8cc6d41z1tkggj\",\"nombre\":\"Julián Santos Marwínez\"},{\"folder_id\":\"drv_siy1cbguam1wzt\",\"nombre\":\"LUIS BRAVO HIDALGO\"},{\"folder_id\":\"drv_knfm2p2nrxzx9m\",\"nombre\":\"Carlos Reyes Garrido\"},{\"folder_id\":\"drv_e5g7lzif5mte4i\",\"nombre\":\"PAC-02670 - Natalia Herrera Bravo\"},{\"folder_id\":\"drv_4crskovuxc1zmi\",\"nombre\":\"Andrés Herrera Jimémez\"},{\"folder_id\":\"drv_gvkwbw7gn47iur\",\"nombre\":\"Blanca Cruz\"},{\"folder_id\":\"drv_fa2hoodhw9u0vk\",\"nombre\":\"Pascual Álvarez, Pilar\"}]};\nreturn [{ json: datos }];\n"
+      },
+      "id": "cd-1",
+      "name": "Cargar datos sintéticos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code de n8n — \"Emparejar\"\n// Espejo en JavaScript de src/emparejar_carpetas.py (misma lógica, misma salida).\n// La paridad entre ambos está cubierta por tests/test_paridad_carpetas.py.\n// Se inyecta en el workflow con: python scripts/build_workflow_carpetas.py\n//\n// Empareja carpetas de Drive con pacientes del CRM sin renombrar nada.\n// PRIVACIDAD (datos de salud): solo se leen nombres y códigos de carpeta, nunca\n// su contenido. En el CRM solo se guarda el ID de la carpeta (Drive_Folder_ID).\n//\n// El bloque FUENTE_DATOS es lo único que cambia entre demo y producción:\n//   demo → los datos sintéticos llegan del nodo anterior (\"Cargar datos sintéticos\");\n//   prod → el build lo sustituye por la lectura de los nodos Drive y Zoho CRM.\n\n// <FUENTE_DATOS>\nconst entrada = $input.first().json;\nconst pacientes = entrada.pacientes;\nconst carpetas = entrada.carpetas;\n// </FUENTE_DATOS>\n\nconst UMBRAL_VINCULAR = 0.92;\nconst UMBRAL_REVISION = 0.80;\nconst MARGEN_EMPATE = 0.03;\nconst MAX_CANDIDATOS = 30;\nconst LARGO_LLAVE = 3;\nconst SCORE_APELLIDO_OMITIDO = 0.90;\n\nconst PALABRAS_RUIDO = new Set(['copia', 'duplicado']);\nconst SUFIJOS = [['s', 'l', 'u'], ['s', 'l', 'p'], ['s', 'c', 'p'],\n  ['s', 'l'], ['s', 'a'], ['slu'], ['slp'], ['scp'], ['sl'], ['sa']];\nconst RE_CODIGO = /pac[-_ ]?([0-9]{5})/;\n\n// ── Normalización ──\n// Quita marcas diacríticas (rango combinante en escapes Unicode, como en Python).\nconst sinTildes = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');\n\nfunction extraerCodigo(texto) {\n  const m = RE_CODIGO.exec(String(texto || '').toLowerCase());\n  return m ? 'PAC-' + m[1] : '';\n}\n\nfunction quitarSufijo(tokens) {\n  for (const suf of SUFIJOS) {\n    const n = suf.length;\n    if (tokens.length > n && tokens.slice(-n).join(' ') === suf.join(' ')) {\n      return tokens.slice(0, tokens.length - n);\n    }\n  }\n  return tokens;\n}\n\nfunction normalizarNombre(texto) {\n  let s = sinTildes(String(texto || '')).toLowerCase();\n  s = s.replace(new RegExp(RE_CODIGO.source, 'g'), ' ');\n  s = s.replace(/[^a-z0-9]+/g, ' ');\n  const tokens = s.split(' ').filter((t) => t !== '' && !PALABRAS_RUIDO.has(t));\n  return quitarSufijo(tokens).sort().join(' ');\n}\n\n// ── Levenshtein propio, con banda opcional (devuelve null si supera el tope) ──\nfunction distanciaLevenshtein(a, b, tope) {\n  const la = a.length, lb = b.length;\n  const conTope = tope !== undefined && tope !== null;\n  if (conTope && Math.abs(la - lb) > tope) return null;\n  const inf = la + lb + 1;\n  let prev = [];\n  for (let j = 0; j <= lb; j++) prev.push(j);\n  for (let i = 1; i <= la; i++) {\n    let lo = 1, hi = lb;\n    if (conTope) { lo = Math.max(1, i - tope); hi = Math.min(lb, i + tope); }\n    const cur = new Array(lb + 1).fill(inf);\n    let minimo = inf;\n    if (lo === 1) { cur[0] = i; minimo = i; }\n    const ai = a[i - 1];\n    for (let j = lo; j <= hi; j++) {\n      let v = prev[j - 1] + (ai === b[j - 1] ? 0 : 1);\n      let t = prev[j] + 1;\n      if (t < v) v = t;\n      t = cur[j - 1] + 1;\n      if (t < v) v = t;\n      cur[j] = v;\n      if (v < minimo) minimo = v;\n    }\n    if (conTope && minimo > tope) return null;\n    prev = cur;\n  }\n  const d = prev[lb];\n  if (conTope && d > tope) return null;\n  return d;\n}\n\n// floor(x·10⁴ + 0.5) en vez de toFixed/round: mismo resultado que Python.\nconst redondear = (x) => Math.floor(x * 10000 + 0.5) / 10000;\n\n// ── Índices ──\nconst nombreCompleto = (p) =>\n  `${p.nombre || ''} ${p.apellidos || ''}`.split(/\\s+/).filter(Boolean).join(' ');\n\nfunction claveSinSegundoApellido(p) {\n  const aps = String(p.apellidos || '').split(/\\s+/).filter(Boolean);\n  if (aps.length < 2) return '';\n  return normalizarNombre(`${p.nombre || ''} ${aps[0]}`);\n}\n\nfunction pushEn(mapa, llave, valor) {\n  if (!mapa.has(llave)) mapa.set(llave, []);\n  mapa.get(llave).push(valor);\n}\n\n// Llaves de bloqueo: primeras y últimas letras de cada palabra.\nfunction prefijosDe(clave) {\n  const llaves = new Set();\n  for (const t of clave.split(' ')) {\n    llaves.add(t.slice(0, LARGO_LLAVE));\n    llaves.add('$' + t.slice(-LARGO_LLAVE));\n  }\n  return [...llaves];\n}\n\nfunction indexarPacientes(lista) {\n  const ind = { porCodigo: new Map(), porClave: new Map(), porCorta: new Map(),\n    porPrefijo: new Map(), claves: [] };\n  lista.forEach((p, i) => {\n    const cod = extraerCodigo(p.codigo_paciente);\n    if (cod && !ind.porCodigo.has(cod)) ind.porCodigo.set(cod, i);\n    const clave = normalizarNombre(nombreCompleto(p));\n    ind.claves.push(clave);\n    if (!clave) return;\n    pushEn(ind.porClave, clave, i);\n    const corta = claveSinSegundoApellido(p);\n    if (corta) pushEn(ind.porCorta, corta, i);\n    for (const pref of prefijosDe(clave)) pushEn(ind.porPrefijo, pref, i);\n  });\n  return ind;\n}\n\n// ── Emparejado ──\nfunction resultado(carpeta, paciente, score, franja, motivo) {\n  return {\n    folder_id: carpeta.folder_id || '',\n    nombre: carpeta.nombre || '',\n    id_crm: paciente ? (paciente.id_crm || '') : '',\n    score: redondear(score),\n    franja,\n    motivo,\n  };\n}\n\nfunction candidatosSimilares(clave, ind) {\n  const cuenta = new Map();\n  for (const pref of prefijosDe(clave)) {\n    for (const i of (ind.porPrefijo.get(pref) || [])) {\n      cuenta.set(i, (cuenta.get(i) || 0) + 1);\n    }\n  }\n  const ordenados = [...cuenta.entries()]\n    .sort((x, y) => (y[1] - x[1]) || (x[0] - y[0]))\n    .slice(0, MAX_CANDIDATOS);\n  const salida = [];\n  for (const [i] of ordenados) {\n    const otra = ind.claves[i];\n    const m = Math.max(clave.length, otra.length);\n    const d = distanciaLevenshtein(clave, otra, Math.floor((3 * m) / 10));\n    if (d === null) continue;\n    salida.push([1 - d / m, i]);\n  }\n  salida.sort((x, y) => (y[0] - x[0]) || (x[1] - y[1]));\n  return salida;\n}\n\nfunction evaluarCarpeta(carpeta, lista, ind) {\n  const nombre = carpeta.nombre || '';\n\n  // 1) Clave fuerte\n  const codigo = extraerCodigo(nombre);\n  if (codigo) {\n    const i = ind.porCodigo.get(codigo);\n    if (i !== undefined) return resultado(carpeta, lista[i], 1.0, 'vincular', 'codigo');\n    return resultado(carpeta, null, 0.0, 'revision', 'codigo_desconocido');\n  }\n\n  const clave = normalizarNombre(nombre);\n  if (!clave) return resultado(carpeta, null, 0.0, 'sin_pareja', 'nombre_vacio');\n\n  // 2) Nombre normalizado idéntico\n  let exactos = ind.porClave.get(clave);\n  if (exactos && exactos.length) {\n    if (exactos.length === 1) {\n      return resultado(carpeta, lista[exactos[0]], 1.0, 'vincular', 'nombre_exacto');\n    }\n    return resultado(carpeta, lista[exactos[0]], 1.0, 'revision', 'homonimo');\n  }\n\n  // 3) Segundo apellido omitido: siempre a revisión\n  const cortos = ind.porCorta.get(clave);\n  if (cortos && cortos.length) {\n    const motivo = cortos.length === 1 ? 'segundo_apellido_omitido' : 'ambiguo';\n    return resultado(carpeta, lista[cortos[0]], SCORE_APELLIDO_OMITIDO, 'revision', motivo);\n  }\n\n  // 4) Similitud\n  const cands = candidatosSimilares(clave, ind);\n  if (cands.length === 0 || cands[0][0] < UMBRAL_REVISION) {\n    if (cands.length) {\n      return resultado(carpeta, null, cands[0][0], 'sin_pareja', 'sin_candidato_suficiente');\n    }\n    return resultado(carpeta, null, 0.0, 'sin_pareja', 'sin_candidato');\n  }\n  const mejor = cands[0];\n  if (cands.length > 1 && cands[1][0] >= UMBRAL_REVISION\n      && mejor[0] - cands[1][0] < MARGEN_EMPATE) {\n    return resultado(carpeta, lista[mejor[1]], mejor[0], 'revision', 'ambiguo');\n  }\n  if (mejor[0] >= UMBRAL_VINCULAR) {\n    return resultado(carpeta, lista[mejor[1]], mejor[0], 'vincular', 'similitud');\n  }\n  return resultado(carpeta, lista[mejor[1]], mejor[0], 'revision', 'similitud_media');\n}\n\n// ── Ejecución ──\nconst ind = indexarPacientes(pacientes);\nconst resultados = carpetas.map((c) => evaluarCarpeta(c, pacientes, ind));\n\n// Dos carpetas \"seguras\" para el mismo paciente → nunca se vincula sola.\nconst grupos = new Map();\nresultados.forEach((r, k) => {\n  if (r.franja === 'vincular') pushEn(grupos, r.id_crm, k);\n});\nfor (const ks of grupos.values()) {\n  if (ks.length > 1) {\n    for (const k of ks) {\n      resultados[k].franja = 'revision';\n      resultados[k].motivo = 'carpeta_duplicada';\n    }\n  }\n}\n\nreturn resultados.map((json) => ({ json }));\n"
+      },
+      "id": "em-1",
+      "name": "Emparejar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-1-1",
+                    "leftValue": "={{ $json.franja }}",
+                    "rightValue": "vincular",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "vincular"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-1-2",
+                    "leftValue": "={{ $json.franja }}",
+                    "rightValue": "revision",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "revision"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-1-3",
+                    "leftValue": "={{ $json.franja }}",
+                    "rightValue": "sin_pareja",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sin_pareja"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sw-1",
+      "name": "Enrutar por franja",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-v-0",
+              "name": "accion",
+              "value": "Escribir Drive_Folder_ID en el Contacto de Zoho CRM",
+              "type": "string"
+            },
+            {
+              "id": "st-v-1",
+              "name": "drive_folder_id",
+              "value": "={{ $json.folder_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-v",
+      "name": "Vincular en CRM",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        760,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-r-0",
+              "name": "accion",
+              "value": "Enviar a la cola de revisión humana (ver columna motivo)",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-r",
+      "name": "Cola de revisión",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-s-0",
+              "name": "accion",
+              "value": "Dejar sin vincular: alta antigua sin Contacto en el CRM",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-s",
+      "name": "Sin pareja",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        760,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Conteos del emparejado (espejo de resumen() en src/emparejar_carpetas.py)\nconst filas = $input.all().map((i) => i.json);\nconst porMotivo = {};\nfor (const f of filas) porMotivo[f.motivo] = (porMotivo[f.motivo] || 0) + 1;\nconst cuenta = (franja) => filas.filter((f) => f.franja === franja).length;\nreturn [{ json: {\n  total: filas.length,\n  vincular: cuenta('vincular'),\n  revision: cuenta('revision'),\n  sin_pareja: cuenta('sin_pareja'),\n  por_motivo: porMotivo,\n} }];\n"
+      },
+      "id": "rs-1",
+      "name": "Resumen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        600
+      ],
+      "notes": "Se ejecuta una vez con las filas de 'Emparejar'"
+    }
+  ],
+  "connections": {
+    "Al ejecutar (manual)": {
+      "main": [
+        [
+          {
+            "node": "Cargar datos sintéticos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar datos sintéticos": {
+      "main": [
+        [
+          {
+            "node": "Emparejar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Emparejar": {
+      "main": [
+        [
+          {
+            "node": "Enrutar por franja",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutar por franja": {
+      "main": [
+        [
+          {
+            "node": "Vincular en CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cola de revisión",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sin pareja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "clinica-ejemplo-clinicacarpetasdemo"
+  },
+  "tags": [
+    {
+      "name": "clinica-ejemplo"
+    },
+    {
+      "name": "demo"
+    }
+  ]
+}

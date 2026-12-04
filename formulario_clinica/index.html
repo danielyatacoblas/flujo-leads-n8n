@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Clínica Ejemplo de Rehabilitación (ficticia) · Solicitud de cita</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#F5F7F7; --card:#fff; --border:#DCE3E3; --line:#EDF1F1;
+    --ink:#16262B; --ink-2:#44585E; --muted:#74878C;
+    --accent:#1F6F78; --accent-2:#175961; --accent-soft:#E6F2F3;
+    --ok:#1B7F52; --ok-soft:#E6F5EE;
+    --warn:#A86A0B; --warn-soft:#FBF1E0;
+    --err:#B7312F; --err-soft:#FBEBEA;
+    --frio:#3B6FA8; --frio-soft:#E8F0F9;
+  }
+  body{font-family:system-ui,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);
+       line-height:1.55;-webkit-font-smoothing:antialiased}
+  .demo{background:#16262B;color:#fff;text-align:center;font-size:13px;font-weight:600;
+        padding:8px 14px;letter-spacing:.01em}
+  header.top{background:var(--card);border-bottom:1px solid var(--border)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+  .nav{display:flex;align-items:center;justify-content:space-between;padding:16px 0}
+  .marca{display:flex;align-items:center;gap:11px;font-weight:700;letter-spacing:-.01em}
+  .logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;
+        display:grid;place-items:center;font-size:15px;font-weight:800}
+  .marca small{display:block;font-weight:500;font-size:11.5px;color:var(--muted);margin-top:-2px}
+  .nav a{color:var(--accent);font-weight:600;font-size:14px;text-decoration:none}
+
+  .hero{padding:48px 0 30px}
+  .hero h1{font-size:clamp(26px,4.2vw,38px);letter-spacing:-.025em;line-height:1.18;max-width:640px}
+  .hero p{margin-top:14px;color:var(--ink-2);font-size:16.5px;max-width:560px}
+
+  .areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:8px 0 36px}
+  .area{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .area b{display:block;font-size:14.5px;margin-bottom:3px}
+  .area span{font-size:13px;color:var(--ink-2)}
+
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start;margin-bottom:40px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:26px}
+  h2{font-size:18px;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  label{display:block;font-size:12.5px;font-weight:600;color:var(--ink-2);margin:15px 0 5px}
+  input,textarea,select{width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:9px;
+        font-size:14.5px;font-family:inherit;background:#fff;color:var(--ink)}
+  input:focus,textarea:focus,select:focus{outline:2px solid rgba(31,111,120,.35);border-color:var(--accent)}
+  textarea{min-height:92px;resize:vertical}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ayuda{font-size:12px;color:var(--muted);margin-top:4px}
+  .opc{font-weight:400;color:var(--muted)}
+
+  .consent{display:flex;gap:10px;align-items:flex-start;margin-top:18px;padding:13px 14px;
+        background:var(--accent-soft);border:1px solid rgba(31,111,120,.25);border-radius:10px}
+  .consent input{width:18px;height:18px;margin-top:2px;flex-shrink:0;accent-color:var(--accent)}
+  .consent label{margin:0;font-weight:400;font-size:12.5px;color:var(--ink-2);line-height:1.5}
+
+  button.enviar{margin-top:18px;width:100%;padding:13px;border:0;border-radius:10px;background:var(--accent);
+        color:#fff;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer}
+  button.enviar:hover:not(:disabled){background:var(--accent-2)}
+  button.enviar:disabled{opacity:.55;cursor:not-allowed}
+
+  .res{margin-top:18px;border-radius:11px;padding:15px 16px;display:none;border:1px solid transparent}
+  .res.visible{display:block}
+  .res.caliente{background:var(--err-soft);border-color:rgba(183,49,47,.28)}
+  .res.tibio{background:var(--warn-soft);border-color:rgba(168,106,11,.3)}
+  .res.frio{background:var(--frio-soft);border-color:rgba(59,111,168,.28)}
+  .res.aviso{background:var(--warn-soft);border-color:rgba(168,106,11,.3)}
+  .res.ok{background:var(--ok-soft);border-color:rgba(27,127,82,.28)}
+  .res .msg{font-weight:600;font-size:15px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
+  .chip{font-size:12px;font-weight:700;padding:4px 11px;border-radius:20px;background:#fff;
+        border:1px solid var(--border);color:var(--ink-2)}
+  .chip.t-caliente{color:var(--err)} .chip.t-tibio{color:var(--warn)} .chip.t-frio{color:var(--frio)}
+  .res details{margin-top:11px;font-size:12.5px;color:var(--ink-2)}
+  .res summary{cursor:pointer;font-weight:600}
+  .res ul{margin:7px 0 0 18px}
+  .res .nota{margin-top:10px;font-size:12px;color:var(--muted)}
+
+  aside .card{padding:20px}
+  aside h3{font-size:14px;margin-bottom:6px}
+  aside p,aside li{font-size:12.5px;color:var(--ink-2)}
+  aside ol{margin:8px 0 0 18px}
+  aside code{background:#EEF2F2;padding:2px 6px;border-radius:5px;font-size:11.5px;
+        font-family:ui-monospace,Consolas,monospace}
+  .cfg{margin-top:14px}
+  .cfg label{margin-top:0}
+  .cfg input{font-size:12.5px;padding:8px 10px}
+  details.soporte{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+  details.soporte summary{cursor:pointer;font-weight:700;font-size:13.5px}
+
+  footer{border-top:1px solid var(--border);padding:22px 0 34px;font-size:12px;color:var(--muted)}
+
+  @media(max-width:840px){.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="demo">Demo con datos ficticios · Clínica Ejemplo de Rehabilitación no existe · no introduzca datos reales</div>
+
+<header class="top">
+  <div class="wrap nav">
+    <div class="marca"><div class="logo">CE</div>
+      <div>Clínica Ejemplo de Rehabilitación<small>(ficticia) · fisioterapia y rehabilitación</small></div></div>
+    <a href="#cita">Pedir cita</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Recupere su movimiento con un plan a su medida.</h1>
+    <p>Equipo de fisioterapia por áreas. Cuéntenos brevemente el motivo de su consulta y coordinación le propondrá una primera valoración.</p>
+  </section>
+
+  <section class="areas" aria-label="Áreas de la clínica">
+    <div class="area"><b>Traumatología deportiva</b><span>Lesiones de articulaciones y recuperación tras una operación.</span></div>
+    <div class="area"><b>Neurológica</b><span>Movilidad, equilibrio y autonomía en la vida diaria.</span></div>
+    <div class="area"><b>Pediátrica</b><span>Desarrollo motor y fisioterapia infantil.</span></div>
+    <div class="area"><b>Suelo pélvico</b><span>Embarazo, posparto y salud pélvica.</span></div>
+    <div class="area"><b>Respiratoria</b><span>Capacidad respiratoria y resistencia al esfuerzo.</span></div>
+  </section>
+
+  <div class="grid" id="cita">
+    <form class="card" id="form" novalidate>
+      <h2>Solicitar primera valoración</h2>
+      <div class="sub">Demo con datos ficticios: use nombres y teléfonos inventados.</div>
+
+      <label for="nombre">Nombre y apellidos</label>
+      <input id="nombre" name="nombre" autocomplete="off" required placeholder="Nombre Apellido" />
+
+      <div class="row">
+        <div><label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="off" placeholder="nombre@example.com" /></div>
+        <div><label for="telefono">Teléfono</label>
+          <input id="telefono" name="telefono" type="tel" autocomplete="off" placeholder="600 000 123" /></div>
+      </div>
+      <div class="ayuda">Indique al menos un medio de contacto.</div>
+
+      <label for="area">Área de interés</label>
+      <select id="area" name="area">
+        <option value="no_se">No lo sé</option>
+        <option value="traumatologia_deportiva">Traumatología deportiva</option>
+        <option value="neurologica">Neurológica</option>
+        <option value="pediatrica">Pediátrica</option>
+        <option value="suelo_pelvico">Suelo pélvico</option>
+        <option value="respiratoria">Respiratoria</option>
+      </select>
+
+      <label for="mensaje">Motivo de la consulta</label>
+      <textarea id="mensaje" name="mensaje" maxlength="200"
+        placeholder="Una o dos frases: qué busca y cuándo le vendría bien"></textarea>
+      <div class="ayuda">Máximo 200 caracteres. No escriba diagnósticos ni datos de informes médicos.</div>
+
+      <label for="mutua">Mutua o aseguradora <span class="opc">(opcional)</span></label>
+      <input id="mutua" name="mutua" autocomplete="off" placeholder="Si tiene cobertura, indíquela" />
+
+      <div class="consent">
+        <input type="checkbox" id="consentimiento" name="consentimiento" />
+        <label for="consentimiento">Consiento <b>expresamente</b> el tratamiento de mis datos personales,
+          incluido el motivo de consulta relativo a mi salud (categoría especial, art. 9.2.a RGPD), para que la
+          clínica me contacte y gestione mi solicitud de cita. Puedo retirar el consentimiento en cualquier momento.
+          (Texto de demostración: en producción lo redacta el delegado de protección de datos.)</label>
+      </div>
+
+      <button class="enviar" id="btn" type="submit">Solicitar cita</button>
+      <div class="res" id="res" role="status" aria-live="polite"></div>
+    </form>
+
+    <aside>
+      <div class="card">
+        <h3>Cómo probar la demo</h3>
+        <ol>
+          <li>Importe <code>workflow_captacion_demo.json</code> en n8n y actívelo (interruptor <b>Active</b>).</li>
+          <li>Envíe el formulario: el flujo normaliza, deduplica, clasifica el área y puntúa la consulta.</li>
+          <li>Pruebe con <i>“Me operaron de la rodilla, necesito cita cuanto antes”</i> (caliente) y repita el mismo email (duplicado).</li>
+        </ol>
+        <div class="cfg">
+          <label for="url">URL del webhook</label>
+          <input id="url" value="http://localhost:5678/webhook/clinica/lead" />
+        </div>
+
+        <details class="soporte">
+          <summary>¿Ya es paciente? Soporte (demo)</summary>
+          <form id="formSoporte" novalidate>
+            <label for="s-email">Email</label>
+            <input id="s-email" name="email" type="email" placeholder="paciente1@example.com" />
+            <label for="s-asunto">Asunto</label>
+            <input id="s-asunto" name="asunto" placeholder="Cambiar mi cita" />
+            <label for="s-mensaje">Mensaje</label>
+            <textarea id="s-mensaje" name="mensaje" maxlength="300" style="min-height:64px"
+              placeholder="Necesito reprogramar la cita de mañana"></textarea>
+            <label for="urlS">URL del webhook</label>
+            <input id="urlS" value="http://localhost:5678/webhook/clinica/ticket" style="font-size:12.5px;padding:8px 10px" />
+            <button class="enviar" id="btnS" type="submit" style="margin-top:12px;font-size:14px;padding:10px">Crear ticket</button>
+            <div class="res" id="resS" role="status" aria-live="polite"></div>
+          </form>
+          <p class="ayuda">Pacientes de la demo: <code>paciente1@example.com</code> a <code>paciente5@example.com</code>.</p>
+        </details>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">Demo de portafolio con datos 100 % ficticios. Clínica Ejemplo de Rehabilitación no existe;
+  ningún dato se guarda fuera de su instancia local de n8n.</div>
+</footer>
+
+<script>
+const ETIQUETA = {
+  traumatologia_deportiva:'Traumatología deportiva', neurologica:'Neurológica', pediatrica:'Pediátrica',
+  suelo_pelvico:'Suelo pélvico', respiratoria:'Respiratoria', general:'Atención general'
+};
+const TEMP = {caliente:'Prioridad alta', tibio:'Prioridad media', frio:'Prioridad estándar'};
+
+/* Crea un nodo con texto (textContent: la respuesta del webhook nunca se inyecta como HTML). */
+function el(tag, texto, clase){
+  const n = document.createElement(tag);
+  if(texto !== undefined) n.textContent = texto;
+  if(clase) n.className = clase;
+  return n;
+}
+function chip(texto, clase){ return el('span', texto, 'chip' + (clase ? ' ' + clase : '')); }
+
+function pintar(caja, clase, mensaje, chips, extra){
+  caja.className = 'res visible ' + clase;
+  caja.replaceChildren(el('div', mensaje, 'msg'));
+  if(chips && chips.length){
+    const c = el('div', undefined, 'chips');
+    chips.forEach(x => c.appendChild(x));
+    caja.appendChild(c);
+  }
+  if(extra) caja.appendChild(extra);
+}
+
+function problema(caja, destino, err, estado){
+  const prueba = destino.includes('/webhook-test/');
+  let msg = 'No se pudo contactar con el webhook de n8n.';
+  let nota = 'Compruebe que n8n está en marcha (http://localhost:5678), que importó el workflow DEMO y que está activo (Active).';
+  if(prueba) nota = 'La ruta /webhook-test/ solo responde tras pulsar Execute workflow en n8n y acepta un único envío. Use /webhook/ con el workflow activo.';
+  if(estado === 404) msg = 'n8n respondió 404: el workflow no está activo o la ruta no coincide.';
+  pintar(caja, 'aviso', msg, [], el('div', nota + (err ? ' (' + err + ')' : ''), 'nota'));
+}
+
+async function enviar(destino, datos, caja){
+  let resp;
+  try{
+    resp = await fetch(destino, {method:'POST', headers:{'Content-Type':'application/json'},
+                                 body: JSON.stringify(datos)});
+  }catch(e){ problema(caja, destino, e.message, 0); return null; }
+  const data = await resp.json().catch(() => null);
+  const cuerpo = Array.isArray(data) ? data[0] : data;
+  if(!resp.ok || !cuerpo || !cuerpo.resultado){ problema(caja, destino, '', resp.status); return null; }
+  return cuerpo;
+}
+
+/* ── Formulario de captación ─────────────────────────────────────────── */
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const caja = document.getElementById('res');
+  const btn = document.getElementById('btn');
+  const f = Object.fromEntries(new FormData(e.target).entries());
+
+  if(!f.nombre.trim()){ pintar(caja,'aviso','Indique su nombre.'); return; }
+  if(!f.email.trim() && !f.telefono.trim()){ pintar(caja,'aviso','Indique un email o un teléfono de contacto.'); return; }
+  if(!document.getElementById('consentimiento').checked){
+    pintar(caja,'aviso','Para tramitar la solicitud necesitamos su consentimiento expreso (datos de salud).'); return;
+  }
+
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  const r = await enviar(document.getElementById('url').value.trim(), {
+    nombre:f.nombre, email:f.email, telefono:f.telefono, area:f.area, mensaje:f.mensaje, mutua:f.mutua,
+    consentimiento:true, canal:'web', fecha:new Date().toISOString().slice(0,19)
+  }, caja);
+  btn.disabled = false; btn.textContent = 'Solicitar cita';
+  if(!r) return;
+
+  if(r.resultado === 'nuevo'){
+    const det = el('details');
+    det.appendChild(el('summary', 'Por qué esta puntuación'));
+    const ul = el('ul');
+    (r.desglose || []).forEach(d => ul.appendChild(el('li', d.regla + ': ' + d.puntos + ' pts — ' + d.motivo)));
+    det.appendChild(ul);
+    const extra = el('div');
+    extra.appendChild(det);
+    extra.appendChild(el('div', 'Vista de demostración: en una web real el paciente no vería la puntuación, solo el mensaje.', 'nota'));
+    pintar(caja, r.temperatura, r.respuesta, [
+      chip('Score ' + r.score + '/100'),
+      chip(TEMP[r.temperatura] + ' (' + r.temperatura + ')', 't-' + r.temperatura),
+      chip('Área: ' + (ETIQUETA[r.area] || r.area))
+    ], extra);
+  } else if(r.resultado === 'duplicado'){
+    pintar(caja, 'ok', 'Ya tenemos una solicitud con estos datos de contacto. Coordinación le atenderá en breve.', [chip('Duplicado')]);
+  } else {
+    pintar(caja, 'aviso', 'No pudimos tramitar la solicitud: ' + (r.motivo || 'datos insuficientes') + '.', [chip('Inválido')]);
+  }
+});
+
+/* ── Formulario de soporte (ticket) ──────────────────────────────────── */
+document.getElementById('formSoporte').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const caja = document.getElementById('resS');
+  const btn = document.getElementById('btnS');
+  const f = Object.fromEntries(new FormData(e.target).entries());
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  const r = await enviar(document.getElementById('urlS').value.trim(), f, caja);
+  btn.disabled = false; btn.textContent = 'Crear ticket';
+  if(!r) return;
+  if(r.resultado === 'ticket'){
+    pintar(caja, r.vinculado ? 'ok' : 'aviso',
+      'Ticket ' + r.ticket.id + ' creado' + (r.vinculado ? ' y vinculado a ' + r.paciente.id : ' (sin vincular al CRM)') + '.',
+      [chip(r.tipo), chip('Prioridad ' + r.prioridad), chip(r.departamento)]);
+  } else {
+    pintar(caja, 'aviso', 'No se creó el ticket: ' + (r.motivo || 'datos insuficientes') + '.');
+  }
+});
+</script>
+</body>
+</html>

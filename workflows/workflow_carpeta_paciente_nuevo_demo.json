@@ -1,0 +1,225 @@
+{
+  "id": "clinicapacnuevodemo",
+  "name": "Clínica Ejemplo · Carpeta de paciente nuevo (DEMO sin credenciales)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "DATOS SINTÉTICOS de una clínica ficticia. Privacidad (RGPD art. 9): en el CRM solo vive el ID de la carpeta (Drive_Folder_ID); el contenido clínico se queda en Drive. Pruébalo con: POST /webhook/clinica/paciente-nuevo {\"id_crm\":\"crm_900001\",\"codigo_paciente\":\"PAC-90001\",\"nombre\":\"Ana\",\"apellidos\":\"Torres Gil\"}",
+        "height": 180,
+        "width": 520
+      },
+      "id": "n-0",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinica/paciente-nuevo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-1",
+      "name": "Webhook · Paciente nuevo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        300
+      ],
+      "webhookId": "clinica-paciente-nuevo-demo"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code de n8n — \"Carpeta del paciente nuevo (idempotente)\"\n// Espejo en JavaScript de crear_carpeta_si_falta() en src/emparejar_carpetas.py.\n// La paridad está cubierta por tests/test_paridad_carpetas.py.\n// Se inyecta en el workflow con: python scripts/build_workflow_carpetas.py\n//\n// Decide si hay que crear la carpeta de Drive de un paciente recién dado de alta\n// en el CRM. Idempotente: si el paciente ya tiene folder_id en el CRM, o ya\n// existe una carpeta con su código PAC-xxxxx, NO crea otra.\n// PRIVACIDAD (datos de salud): el CRM solo guarda el ID de la carpeta; el\n// contenido clínico vive en Drive.\n//\nconst RE_CODIGO = /pac[-_ ]?([0-9]{5})/;\n\nfunction extraerCodigo(texto) {\n  const m = RE_CODIGO.exec(String(texto || '').toLowerCase());\n  return m ? 'PAC-' + m[1] : '';\n}\n\n// Índice código → folder_id; si un código aparece dos veces, gana la primera.\nfunction indexarDrive(lista) {\n  const indice = {};\n  for (const c of lista) {\n    const cod = extraerCodigo(c.nombre);\n    if (cod && !(cod in indice)) indice[cod] = c.folder_id || '';\n  }\n  return indice;\n}\n\nconst limpiar = (s) => String(s || '').split(/\\s+/).filter(Boolean).join(' ');\n\n// El bloque FUENTE_DATOS cambia entre demo y producción:\n//   demo → el \"Drive\" es una lista guardada en workflowStaticData (sin credenciales);\n//   prod → el build lo sustituye por la salida del nodo Google Drive (buscar).\n\n// <FUENTE_DATOS>\nconst store = $getWorkflowStaticData('global');\nif (!Array.isArray(store.carpetas)) store.carpetas = [];\nconst driveIndex = indexarDrive(store.carpetas);\nconst pacientes = $input.all().map((i) => i.json.body || i.json);\n// </FUENTE_DATOS>\n\nfunction crearCarpetaSiFalta(paciente, driveIdx) {\n  const codigo = extraerCodigo(paciente.codigo_paciente);\n  const base = { codigo_paciente: codigo, id_crm: paciente.id_crm || '',\n    nombre_carpeta: '', folder_id: '' };\n  if (!codigo) return { ...base, accion: 'error', motivo: 'sin_codigo_paciente' };\n  const folderCrm = String(paciente.folder_id || '').trim();\n  if (folderCrm) {\n    return { ...base, accion: 'existente', motivo: 'folder_id_en_crm', folder_id: folderCrm };\n  }\n  if (Object.prototype.hasOwnProperty.call(driveIdx, codigo)) {\n    return { ...base, accion: 'existente', motivo: 'codigo_en_drive',\n      folder_id: driveIdx[codigo] };\n  }\n  const nombre = limpiar(paciente.nombre);\n  const apellidos = limpiar(paciente.apellidos);\n  const etiqueta = apellidos && nombre ? `${apellidos}, ${nombre}` : (apellidos || nombre);\n  return { ...base, accion: 'crear', motivo: 'sin_carpeta',\n    nombre_carpeta: `${codigo} - ${etiqueta}` };\n}\n\nconst salida = [];\nfor (const paciente of pacientes) {\n  const r = crearCarpetaSiFalta(paciente, driveIndex);\n  // <REGISTRO_DEMO>\n  // Demo: \"crea\" la carpeta anotándola en workflowStaticData, así una segunda\n  // llamada con el mismo paciente responde \"existente\" (idempotencia visible).\n  if (r.accion === 'crear') {\n    r.folder_id = 'drv_demo_' + r.codigo_paciente.slice(4);\n    store.carpetas.push({ folder_id: r.folder_id, nombre: r.nombre_carpeta });\n    driveIndex[r.codigo_paciente] = r.folder_id;\n  }\n  // </REGISTRO_DEMO>\n  salida.push({ json: r });\n}\nreturn salida;\n"
+      },
+      "id": "cd-1",
+      "name": "Carpeta idempotente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        20,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cif",
+              "leftValue": "={{ $json.accion }}",
+              "rightValue": "crear",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-1",
+      "name": "¿Crear carpeta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-c-0",
+              "name": "estado",
+              "value": "Carpeta creada",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-c",
+      "name": "Carpeta creada",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "st-e-0",
+              "name": "estado",
+              "value": "={{ $json.accion === 'error' ? 'Error: ' + $json.motivo : 'Ya existía' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "st-e",
+      "name": "Ya existía",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "rp-1",
+      "name": "Responder al webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook · Paciente nuevo": {
+      "main": [
+        [
+          {
+            "node": "Carpeta idempotente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpeta idempotente": {
+      "main": [
+        [
+          {
+            "node": "¿Crear carpeta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Crear carpeta?": {
+      "main": [
+        [
+          {
+            "node": "Carpeta creada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ya existía",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpeta creada": {
+      "main": [
+        [
+          {
+            "node": "Responder al webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ya existía": {
+      "main": [
+        [
+          {
+            "node": "Responder al webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "clinica-ejemplo-clinicapacnuevodemo"
+  },
+  "tags": [
+    {
+      "name": "clinica-ejemplo"
+    },
+    {
+      "name": "demo"
+    }
+  ]
+}

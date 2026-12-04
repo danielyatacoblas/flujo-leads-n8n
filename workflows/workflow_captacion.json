@@ -1,0 +1,687 @@
+{
+  "id": "clinicacaptacionprod",
+  "name": "Clínica Ejemplo (ficticia) · Captación (producción)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinica/lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-1",
+      "name": "Webhook · Consulta de paciente",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        300
+      ],
+      "webhookId": "clinica-ejemplo-captacion"
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 200,
+        "options": {}
+      },
+      "id": "zoho-find",
+      "name": "Zoho CRM · Buscar leads",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        300
+      ],
+      "alwaysOutputData": true,
+      "notes": "Trae los últimos 200 leads para deduplicar por email/teléfono. Con un CRM grande: sustituir por HTTP Request a la API de búsqueda (/crm/v6/Leads/search?email=...). Credencial: Zoho OAuth2."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code de n8n — \"Procesar y puntuar\" (Clínica Ejemplo de Rehabilitación, ficticia)\n// Espejo en JavaScript de src/captacion_clinica.py (misma lógica, misma salida).\n// La paridad entre ambos está cubierta por tests/test_paridad_captacion.py.\n// Se inyecta en el workflow con: python scripts/build_workflow_captacion.py\n//\n// El CRM demo vive en workflowStaticData para que el flujo funcione SIN\n// credenciales de Zoho (en producción lo reemplaza el nodo Zoho CRM).\n//\n// Privacidad: datos 100 % sintéticos. El CRM guarda solo el motivo de consulta\n// (texto libre, máx. 200 caracteres) y el área: nada de datos clínicos.\n\n// <compartido>\n// Bloque reutilizado por el nodo \"Seguimiento 48 h\" (lo extrae el build).\nconst HORAS_SEGUIMIENTO = 48;\n\nconst COORDINACION = {\n  pediatrica: { nombre: 'Coordinación Pediátrica (ficticia)', email: 'coord.pediatrica@example.com' },\n  neurologica: { nombre: 'Coordinación Neurológica (ficticia)', email: 'coord.neurologica@example.com' },\n  suelo_pelvico: { nombre: 'Coordinación Suelo pélvico (ficticia)', email: 'coord.suelopelvico@example.com' },\n  respiratoria: { nombre: 'Coordinación Respiratoria (ficticia)', email: 'coord.respiratoria@example.com' },\n  traumatologia_deportiva: { nombre: 'Coordinación Traumatología deportiva (ficticia)', email: 'coord.traumatologia@example.com' },\n  general: { nombre: 'Recepción (ficticia)', email: 'recepcion@example.com' },\n};\n\n// Horas desde el último contacto (o desde el alta). null si no hay fecha.\nfunction horasSinContacto(fila, ahoraMs) {\n  const base = fila.ultimo_contacto || fila.fecha;\n  const t = Date.parse(base);\n  if (isNaN(t)) return null;\n  return (ahoraMs - t) / 3600000;\n}\n\n// True si el lead sigue 'nuevo', no se le avisó ya y pasaron >= 48 h sin\n// contacto. seguimiento_enviado evita repetir el aviso cada hora.\nfunction necesitaSeguimiento(fila, ahoraMs) {\n  if (fila.estado !== 'nuevo' || fila.seguimiento_enviado) return false;\n  const h = horasSinContacto(fila, ahoraMs);\n  return h !== null && h >= HORAS_SEGUIMIENTO;\n}\n// </compartido>\n\nconst AREAS = ['pediatrica', 'neurologica', 'suelo_pelvico', 'respiratoria',\n  'traumatologia_deportiva'];   // orden = prioridad en caso de empate ('general' es el resto)\n\nconst ETIQUETA_AREA = {\n  pediatrica: 'Pediátrica',\n  neurologica: 'Neurológica',\n  suelo_pelvico: 'Suelo pélvico',\n  respiratoria: 'Respiratoria',\n  traumatologia_deportiva: 'Traumatología deportiva',\n  general: 'Atención general',\n};\n\n// Zonas del cuerpo y tipos de servicio, no diagnósticos.\nconst KEYWORDS_AREA = {\n  pediatrica: ['hijo', 'hija', 'nino', 'nina', 'pediatr', 'infantil',\n    'mi bebe', 'recien nacido', 'gateo', 'colegio'],\n  neurologica: ['neurolog', 'ictus', 'cerebral', 'parkinson', 'esclerosis',\n    'paralisis', 'hemiplej', 'equilibrio', 'temblor', 'lesion medular'],\n  suelo_pelvico: ['pelvic', 'incontinencia', 'posparto', 'postparto',\n    'embaraz', 'prolapso', 'vejiga', 'matrona', 'tras el parto',\n    'despues del parto', 'dar a luz'],\n  respiratoria: ['respirar', 'respirat', 'pulmon', 'falta de aire',\n    'ahogo', 'asma', 'bronqu', 'oxigeno', 'secreciones'],\n  traumatologia_deportiva: ['rodilla', 'hombro', 'tobillo', 'ligamento',\n    'menisco', 'tendon', 'esguince', 'fractura',\n    'protesis', 'deport', 'futbol', 'running',\n    'lumbar', 'cervical', 'contractura', 'muscul',\n    'lesion'],\n};\n\nconst URGENCIA_KW = ['me operaron', 'post-operatorio', 'postoperatorio',\n  'post operatorio', 'no puedo caminar', 'dolor fuerte',\n  'alta del hospital', 'alta hospitalaria', 'urgente', 'urgencia',\n  'cuanto antes', 'lo antes posible', 'hoy', 'para manana',\n  'cita manana', 'cita de manana'];\n\nconst PUNTOS_CANAL = { derivacion_medico: 15, mutua: 12, google_ads: 8, instagram: 6, web: 5 };\nconst PUNTOS_CANAL_OTRO = 3;\nconst PUNTOS_AREA = {\n  neurologica: 15, traumatologia_deportiva: 12, pediatrica: 12,\n  suelo_pelvico: 10, respiratoria: 10, general: 0,\n};\nconst UMBRAL_CALIENTE = 70;\nconst UMBRAL_TIBIO = 40;\nconst MAX_MOTIVO = 200;\nconst MAX_MOTIVO_CORTO = 140;   // longitud del campo Motivo_Corto en Zoho\nconst CANALES_CRM = ['derivacion_medico', 'mutua', 'google_ads', 'instagram', 'web'];\n\nconst LEAD_SOURCE = {\n  web: 'Web', google_ads: 'Advertisement', derivacion_medico: 'External Referral',\n  mutua: 'Partner', instagram: 'Social Media',\n};\n\n// Quita tildes/diéresis (rango de marcas diacríticas combinantes en escapes\n// Unicode, para no dejar caracteres invisibles en el código fuente).\nconst sinTildes = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '');\n\n// Clave propia del objeto (evita 'constructor', 'toString'... heredadas).\nconst propio = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);\n\n// Equivalente al str.title() de Python (ver procesar_lead.js): mayúscula tras\n// todo carácter no alfabético; NFC primero por el \"í\" de macOS.\nconst titleCase = (s) =>\n  s.normalize('NFC').toLowerCase()\n    .replace(/(^|[^\\p{L}\\p{M}])(\\p{L})/gu, (_, prev, letra) =>\n      prev + letra.toUpperCase());\n\n// ── Normalizar ──\n// Teléfono español a E.164 (+34#########).\nfunction normalizarTelefono(crudo) {\n  let t = String(crudo || '').replace(/[^0-9+]/g, '');\n  if (t.startsWith('00')) t = '+' + t.slice(2);\n  if (t.startsWith('+34')) {\n    // ya está en formato E.164\n  } else if (t.startsWith('34') && t.length === 11) {\n    t = '+' + t;\n  } else if (t.length === 9) {\n    t = '+34' + t;\n  }\n  return t;\n}\n\nconst emailOk = (e) => /^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$/.test(e || '');\nconst telOk = (t) => /^\\+34[6-9][0-9]{8}$/.test(t || '');\nconst consentimiento = (v) =>\n  ['true', 'si', '1', 'on', 'yes'].includes(\n    sinTildes(String(v === null || v === undefined ? '' : v).trim().toLowerCase()));\n\nfunction normalizarConsulta(crudo) {\n  const g = (k) => (crudo[k] === null || crudo[k] === undefined ? '' : crudo[k]);\n  const mensaje = String(g('mensaje')).replace(/\\s+/g, ' ').trim();\n  return {\n    nombre: titleCase(String(g('nombre')).trim().replace(/\\s+/g, ' ')),\n    email: String(g('email')).trim().toLowerCase(),\n    telefono: normalizarTelefono(g('telefono')),\n    mensaje: mensaje.slice(0, MAX_MOTIVO),\n    canal: String(g('canal') || 'web').trim().toLowerCase() || 'web',\n    fecha: String(g('fecha') || '') || new Date().toISOString().slice(0, 19),\n    mutua: String(g('mutua')).replace(/\\s+/g, ' ').trim(),\n    area_solicitada: sinTildes(String(g('area')).trim().toLowerCase()),\n    consentimiento: consentimiento(g('consentimiento')),\n  };\n}\n\n// ── Validar ──\nfunction validarConsulta(lead) {\n  if (!lead.nombre) return { ok: false, motivo: 'sin nombre' };\n  if (!emailOk(lead.email) && !telOk(lead.telefono)) {\n    return { ok: false, motivo: 'sin email ni teléfono válidos' };\n  }\n  if (!lead.consentimiento) return { ok: false, motivo: 'sin consentimiento RGPD' };\n  return { ok: true, motivo: 'ok' };\n}\n\n// ── Deduplicar (email o teléfono) ──\nfunction esDuplicado(lead, crm) {\n  return crm.some((f) =>\n    (lead.email && lead.email === f.email) ||\n    (lead.telefono && lead.telefono === f.telefono));\n}\n\n// ── Clasificar área ──\nconst textoDe = (lead) => sinTildes(String(lead.mensaje || '').toLowerCase());\n\nfunction clasificarArea(lead) {\n  const texto = textoDe(lead);\n  let mejor = 'general';\n  let mejorN = 0;\n  for (const area of AREAS) {\n    const n = KEYWORDS_AREA[area].filter((k) => texto.includes(k)).length;\n    if (n > mejorN) { mejor = area; mejorN = n; }\n  }\n  if (mejor === 'general' && AREAS.includes(lead.area_solicitada || '')) {\n    return lead.area_solicitada;\n  }\n  return mejor;\n}\n\n// ── Lead scoring ──\nfunction temperatura(score) {\n  if (score >= UMBRAL_CALIENTE) return 'caliente';\n  if (score >= UMBRAL_TIBIO) return 'tibio';\n  return 'frio';\n}\n\n// urgencia 30 · canal 15 · mutua 10 · datos completos 20 · área 15 · detalle 10\nfunction puntuarLead(lead, area) {\n  const desglose = [];\n  const regla = (nombre, puntos, motivo) => desglose.push({ regla: nombre, puntos, motivo });\n\n  const texto = textoDe(lead);\n  const kw = URGENCIA_KW.find((k) => texto.includes(k)) || null;\n  regla('urgencia', kw ? 30 : 0,\n    kw ? 'frase de urgencia: ' + kw : 'sin señales de urgencia');\n\n  const canal = lead.canal || '';\n  regla('canal', propio(PUNTOS_CANAL, canal) ? PUNTOS_CANAL[canal] : PUNTOS_CANAL_OTRO,\n    'canal ' + canal);\n\n  const tieneMutua = Boolean(lead.mutua);\n  regla('mutua', tieneMutua ? 10 : 0,\n    tieneMutua ? 'con mutua o aseguradora' : 'sin mutua ni aseguradora');\n\n  const eOk = emailOk(lead.email);\n  const tOk = telOk(lead.telefono);\n  if (lead.nombre && eOk && tOk) {\n    regla('datos_completos', 20, 'nombre, email y teléfono válidos');\n  } else if (lead.nombre && (eOk || tOk)) {\n    regla('datos_completos', 10, 'solo un medio de contacto válido');\n  } else {\n    regla('datos_completos', 0, 'datos insuficientes');\n  }\n\n  regla('area', PUNTOS_AREA[area], 'área ' + area);\n\n  const n = (lead.mensaje || '').length;\n  if (n >= 80) regla('detalle', 10, 'motivo detallado (80 o más caracteres)');\n  else if (n >= 40) regla('detalle', 5, 'motivo breve (40 a 79 caracteres)');\n  else regla('detalle', 0, 'motivo muy corto (menos de 40 caracteres)');\n\n  const total = desglose.reduce((a, r) => a + r.puntos, 0);\n  return { score: Math.min(100, total), desglose };\n}\n\n// ── Acciones ──\nfunction dividirNombre(nombre) {\n  const partes = nombre.split(' ');\n  if (partes.length > 1) return [partes[0], partes.slice(1).join(' ')];\n  return ['', partes[0]];\n}\n\n// Payload del módulo Leads de Zoho CRM. Los campos personalizados (Lead_Score,\n// Area_Terapia, Temperatura, Canal, Motivo_Corto, Mutua, Consentimiento_Salud)\n// están definidos en zoho/modulos.md.\nfunction zohoLead(lead, area, score, temp) {\n  const [nombre, apellidos] = dividirNombre(lead.nombre);\n  return {\n    First_Name: nombre,\n    Last_Name: apellidos,\n    Email: lead.email,\n    Phone: lead.telefono,\n    Company: lead.mutua || 'Particular',\n    Lead_Source: (propio(LEAD_SOURCE, lead.canal) ? LEAD_SOURCE[lead.canal] : 'Web'),\n    Description: lead.mensaje,\n    Lead_Status: 'Not Contacted',\n    Lead_Score: score,\n    Area_Terapia: area,\n    Temperatura: temp,\n    Canal: CANALES_CRM.includes(lead.canal) ? lead.canal : 'otro',\n    Motivo_Corto: lead.mensaje.slice(0, MAX_MOTIVO_CORTO),\n    Mutua: lead.mutua,\n    Consentimiento_Salud: lead.consentimiento,\n  };\n}\n\nfunction respuesta(nombre, temp, area) {\n  const primero = nombre.split(' ')[0];\n  if (temp === 'caliente') {\n    return 'Gracias, ' + primero + '. Coordinación de ' + ETIQUETA_AREA[area] +\n      ' le llamará hoy para proponerle una primera valoración.';\n  }\n  if (temp === 'tibio') {\n    return 'Gracias, ' + primero + '. Le escribiremos en las próximas ' +\n      '24 horas laborables con información y horarios.';\n  }\n  return 'Gracias, ' + primero + '. Hemos recibido su consulta y le ' +\n    'responderemos en un máximo de 72 horas.';\n}\n\n// ── Ejecución ──\n// En producción el CRM llega del nodo Zoho CRM anterior (campos API de Leads)\nconst store = { crm: $('Zoho CRM · Buscar leads').all().map((i) => ({\n  email: String(i.json.Email || '').trim().toLowerCase(),\n  telefono: normalizarTelefono(i.json.Phone),\n})) };\n\nconst salida = [];\n\n// El lead entrante viene del webhook: $input trae las filas del CRM\nfor (const item of $('Webhook · Consulta de paciente').all()) {\n  const crudo = item.json.body || item.json;   // el webhook entrega el payload en .body\n  const lead = normalizarConsulta(crudo);\n\n  const v = validarConsulta(lead);\n  if (!v.ok) {\n    salida.push({ json: { resultado: 'invalido', motivo: v.motivo, lead } });\n    continue;\n  }\n\n  if (esDuplicado(lead, store.crm)) {\n    salida.push({ json: { resultado: 'duplicado', lead } });\n    continue;\n  }\n\n  const area = clasificarArea(lead);\n  const p = puntuarLead(lead, area);\n  const score = p.score;\n  const temp = temperatura(score);\n  const contacto = lead.email || lead.telefono;\n\n  let accion, mensajeCoord, cita, secuencia;\n  if (temp === 'caliente') {\n    accion = 'aviso_coordinacion';\n    mensajeCoord = 'Lead caliente ' + score + '/100 [' + ETIQUETA_AREA[area] + '] ' +\n      lead.nombre + ' (' + lead.canal + ') — ' + contacto +\n      '. Proponer primera valoración en 24 h. ' +\n      'Motivo: \"' + lead.mensaje.slice(0, 140) + '\"';\n    cita = { tipo: 'primera valoración', plazo_horas: 24 };\n    secuencia = null;\n  } else {\n    accion = 'nurturing';\n    mensajeCoord = null;\n    cita = null;\n    secuencia = temp === 'tibio'\n      ? { id: 'nurturing_tibio', descripcion: '3 correos en 7 días: qué esperar de la primera valoración' }\n      : { id: 'nurturing_frio', descripcion: 'boletín mensual de hábitos saludables' };\n  }\n\n  const fila = {\n    nombre: lead.nombre, email: lead.email, telefono: lead.telefono,\n    motivo: lead.mensaje, canal: lead.canal, fecha: lead.fecha, mutua: lead.mutua,\n    area, score, temperatura: temp,\n    estado: 'nuevo', ultimo_contacto: '', seguimiento_enviado: false,\n  };\n  store.crm.push(fila);\n\n  salida.push({\n    json: {\n      resultado: 'nuevo',\n      area,\n      score,\n      desglose: p.desglose,\n      temperatura: temp,\n      accion,\n      coordinacion: COORDINACION[area],\n      mensaje_coordinacion: mensajeCoord,\n      cita_propuesta: cita,\n      secuencia,\n      respuesta: respuesta(lead.nombre, temp, area),\n      lead,\n      crm_fila: fila,\n      zoho_lead: zohoLead(lead, area, score, temp),\n      crm_total: store.crm.length,\n    },\n  });\n}\n\nreturn salida;\n"
+      },
+      "id": "code-1",
+      "name": "Procesar y puntuar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -40,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cif",
+              "leftValue": "={{ $json.resultado }}",
+              "rightValue": "nuevo",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-1",
+      "name": "¿Es lead nuevo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        180,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "create",
+        "lastName": "={{ $json.zoho_lead.Last_Name }}",
+        "company": "={{ $json.zoho_lead.Company }}",
+        "additionalFields": {
+          "firstName": "={{ $json.zoho_lead.First_Name }}",
+          "email": "={{ $json.zoho_lead.Email }}",
+          "phone": "={{ $json.zoho_lead.Phone }}",
+          "description": "={{ $json.zoho_lead.Description }}",
+          "leadSource": "={{ $json.zoho_lead.Lead_Source }}",
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "Lead_Score",
+                "value": "={{ $json.zoho_lead.Lead_Score }}"
+              },
+              {
+                "fieldId": "Area_Terapia",
+                "value": "={{ $json.zoho_lead.Area_Terapia }}"
+              },
+              {
+                "fieldId": "Temperatura",
+                "value": "={{ $json.zoho_lead.Temperatura }}"
+              },
+              {
+                "fieldId": "Canal",
+                "value": "={{ $json.zoho_lead.Canal }}"
+              },
+              {
+                "fieldId": "Motivo_Corto",
+                "value": "={{ $json.zoho_lead.Motivo_Corto }}"
+              },
+              {
+                "fieldId": "Mutua",
+                "value": "={{ $json.zoho_lead.Mutua }}"
+              },
+              {
+                "fieldId": "Consentimiento_Salud",
+                "value": "={{ $json.zoho_lead.Consentimiento_Salud }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "zoho-create",
+      "name": "Zoho CRM · Crear lead",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        420,
+        180
+      ],
+      "notes": "Crear antes en Zoho CRM los campos personalizados de zoho/modulos.md (Lead_Score, Area_Terapia, Temperatura, Canal, Motivo_Corto, Mutua, Consentimiento_Salud). Comprobar los nombres API tras importar."
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify($('Procesar y puntuar').item.json) }}",
+        "options": {}
+      },
+      "id": "set-ctx",
+      "name": "Restaurar contexto del lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        640,
+        180
+      ],
+      "notes": "El nodo Zoho devuelve su propia respuesta: aquí se recupera el resultado de 'Procesar y puntuar' para enrutar y responder."
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.temperatura }}",
+                    "rightValue": "caliente",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "caliente"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.temperatura }}",
+                    "rightValue": "tibio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tibio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c3",
+                    "leftValue": "={{ $json.temperatura }}",
+                    "rightValue": "frio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "frio"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "sw-1",
+      "name": "Enrutar por temperatura",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        860,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.coordinacion.email }}",
+        "subject": "={{ 'Lead caliente ' + $json.score + '/100 · ' + $json.area }}",
+        "message": "={{ $json.mensaje_coordinacion }}",
+        "options": {}
+      },
+      "id": "gm-1",
+      "name": "Gmail · Avisar a coordinación",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        60
+      ],
+      "notes": "Alternativa sin Gmail: nodo Send Email (SMTP). Credencial Gmail OAuth2."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "secuencia_id",
+              "value": "={{ $json.secuencia.id }}",
+              "type": "string"
+            },
+            {
+              "id": "n2",
+              "name": "email",
+              "value": "={{ $json.crm_fila.email }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-nur",
+      "name": "Nurturing · Preparar alta en secuencia",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://campaigns.zoho.eu/api/v1.1/json/listsubscribe",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "zohoOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "resfmt",
+              "value": "JSON"
+            },
+            {
+              "name": "listkey",
+              "value": "REEMPLAZAR_LIST_KEY_NURTURING"
+            },
+            {
+              "name": "contactinfo",
+              "value": "={{ JSON.stringify({ 'Contact Email': $json.email }) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "http-mkt",
+      "name": "Zoho Marketing Automation / Campaigns: añadir a lista",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "disabled": true,
+      "notes": "COMENTADO (desactivado): activar cuando exista la lista en Zoho Campaigns / Marketing Automation. Placeholders: REEMPLAZAR_LIST_KEY_*; la lista depende de $json.secuencia_id (tibio/frío). Credencial OAuth2 de Zoho asignada en n8n, nunca en el JSON."
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Restaurar contexto del lead').item.json) }}",
+        "options": {}
+      },
+      "id": "resp-ok",
+      "name": "Responder · Alta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1",
+              "name": "detalle_accion",
+              "value": "={{ $json.resultado === 'duplicado' ? 'Duplicado: no se crea lead' : 'Inválido: ' + $json.motivo }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-no",
+      "name": "Descartado / duplicado · Solo log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      },
+      "id": "resp-no",
+      "name": "Responder · Descartado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        640,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "cron-1",
+      "name": "Cada hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -480,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 200,
+        "options": {}
+      },
+      "id": "zoho-read",
+      "name": "Zoho CRM · Leer leads para seguimiento",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        760
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nodo Code — \"Seguimiento 48 h\": leads sin contacto tras 48 h.\n// Generado por scripts/build_workflow_captacion.py a partir de\n// workflows/src/captacion_clinica.js (bloque <compartido>).\n// Bloque reutilizado por el nodo \"Seguimiento 48 h\" (lo extrae el build).\nconst HORAS_SEGUIMIENTO = 48;\n\nconst COORDINACION = {\n  pediatrica: { nombre: 'Coordinación Pediátrica (ficticia)', email: 'coord.pediatrica@example.com' },\n  neurologica: { nombre: 'Coordinación Neurológica (ficticia)', email: 'coord.neurologica@example.com' },\n  suelo_pelvico: { nombre: 'Coordinación Suelo pélvico (ficticia)', email: 'coord.suelopelvico@example.com' },\n  respiratoria: { nombre: 'Coordinación Respiratoria (ficticia)', email: 'coord.respiratoria@example.com' },\n  traumatologia_deportiva: { nombre: 'Coordinación Traumatología deportiva (ficticia)', email: 'coord.traumatologia@example.com' },\n  general: { nombre: 'Recepción (ficticia)', email: 'recepcion@example.com' },\n};\n\n// Horas desde el último contacto (o desde el alta). null si no hay fecha.\nfunction horasSinContacto(fila, ahoraMs) {\n  const base = fila.ultimo_contacto || fila.fecha;\n  const t = Date.parse(base);\n  if (isNaN(t)) return null;\n  return (ahoraMs - t) / 3600000;\n}\n\n// True si el lead sigue 'nuevo', no se le avisó ya y pasaron >= 48 h sin\n// contacto. seguimiento_enviado evita repetir el aviso cada hora.\nfunction necesitaSeguimiento(fila, ahoraMs) {\n  if (fila.estado !== 'nuevo' || fila.seguimiento_enviado) return false;\n  const h = horasSinContacto(fila, ahoraMs);\n  return h !== null && h >= HORAS_SEGUIMIENTO;\n}\n\n// Las filas vienen del nodo Zoho CRM (campos API de Leads)\nconst crm = $input.all().map((i) => ({\n  id: i.json.id,\n  nombre: ((i.json.First_Name || '') + ' ' + (i.json.Last_Name || '')).trim(),\n  email: i.json.Email,\n  area: i.json.Area_Terapia,\n  temperatura: i.json.Temperatura,\n  fecha: i.json.Created_Time,\n  ultimo_contacto: i.json.Last_Activity_Time || '',\n  estado: i.json.Lead_Status === 'Not Contacted' ? 'nuevo' : 'contactado',\n  seguimiento_enviado: i.json.Seguimiento_Enviado === true,\n}));\n\nconst ahora = Date.now();\nconst salida = [];\nfor (const f of crm) {\n  if (!necesitaSeguimiento(f, ahora)) continue;\n  const coord = COORDINACION[f.area] || COORDINACION.general;\n  const horas = Math.floor(horasSinContacto(f, ahora));\n  salida.push({ json: {\n    resultado: 'seguimiento',\n    id: f.id || null,\n    nombre: f.nombre,\n    email: f.email,\n    area: f.area,\n    temperatura: f.temperatura,\n    horas_sin_contacto: horas,\n    coordinacion: coord,\n    mensaje_recordatorio: 'Lead sin contactar hace ' + horas + ' h: ' + f.nombre +\n      ' (' + f.area + ', ' + f.temperatura + ') — ' + f.email,\n  } });\n  // Marca el aviso para no repetirlo cada hora (en prod lo hace el nodo Zoho)\n  f.seguimiento_enviado = true;\n}\nreturn salida;\n"
+      },
+      "id": "code-2",
+      "name": "Seguimiento 48 h",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -40,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.coordinacion.email }}",
+        "subject": "={{ 'Seguimiento pendiente · ' + $json.area }}",
+        "message": "={{ $json.mensaje_recordatorio }}",
+        "options": {}
+      },
+      "id": "gm-2",
+      "name": "Gmail · Recordatorio al coordinador",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        180,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "update",
+        "leadId": "={{ $('Seguimiento 48 h').item.json.id }}",
+        "updateFields": {
+          "customFields": {
+            "customFields": [
+              {
+                "fieldId": "Seguimiento_Enviado",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "id": "zoho-mark",
+      "name": "Zoho CRM · Marcar seguimiento enviado",
+      "type": "n8n-nodes-base.zohoCrm",
+      "typeVersion": 1,
+      "position": [
+        420,
+        760
+      ],
+      "notes": "Campo personalizado Seguimiento_Enviado (casilla) en Leads: evita repetir el aviso cada hora."
+    }
+  ],
+  "connections": {
+    "Webhook · Consulta de paciente": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Buscar leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM · Buscar leads": {
+      "main": [
+        [
+          {
+            "node": "Procesar y puntuar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar y puntuar": {
+      "main": [
+        [
+          {
+            "node": "¿Es lead nuevo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es lead nuevo?": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Crear lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Descartado / duplicado · Solo log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM · Crear lead": {
+      "main": [
+        [
+          {
+            "node": "Restaurar contexto del lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restaurar contexto del lead": {
+      "main": [
+        [
+          {
+            "node": "Enrutar por temperatura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutar por temperatura": {
+      "main": [
+        [
+          {
+            "node": "Gmail · Avisar a coordinación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nurturing · Preparar alta en secuencia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nurturing · Preparar alta en secuencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Avisar a coordinación": {
+      "main": [
+        [
+          {
+            "node": "Responder · Alta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nurturing · Preparar alta en secuencia": {
+      "main": [
+        [
+          {
+            "node": "Zoho Marketing Automation / Campaigns: añadir a lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho Marketing Automation / Campaigns: añadir a lista": {
+      "main": [
+        [
+          {
+            "node": "Responder · Alta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descartado / duplicado · Solo log": {
+      "main": [
+        [
+          {
+            "node": "Responder · Descartado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cada hora": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Leer leads para seguimiento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoho CRM · Leer leads para seguimiento": {
+      "main": [
+        [
+          {
+            "node": "Seguimiento 48 h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seguimiento 48 h": {
+      "main": [
+        [
+          {
+            "node": "Gmail · Recordatorio al coordinador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail · Recordatorio al coordinador": {
+      "main": [
+        [
+          {
+            "node": "Zoho CRM · Marcar seguimiento enviado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "clinica-ejemplo-prod"
+  },
+  "tags": [
+    {
+      "name": "clinica-ejemplo"
+    },
+    {
+      "name": "captacion"
+    }
+  ]
+}

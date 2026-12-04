@@ -1,0 +1,141 @@
+// =====================================================================
+// paciente_crear_carpeta_drive
+// ---------------------------------------------------------------------
+// Disparador : Regla de workflow en Contacts, "Crear".
+//              También la llama convertir_lead_a_paciente.dg
+//              (el contacto nace sin código y el workflow de alta no
+//              tendría nada que hacer).
+// Módulo     : Contacts (= Pacientes)
+// Entradas   : contactId
+// Salida     : escribe Drive_Folder_ID en el paciente. Si hay varias
+//              carpetas con el mismo código, no elige: crea registros en
+//              Cola_Revision_Carpetas. Devuelve texto de estado.
+// Conexiones : "gdrive_clinica" (Google Drive, alcance de lectura y
+//              escritura de archivos) en Setup > Developer Hub >
+//              Connections.
+// Variables  : clinica.drive_parent_id (carpeta padre de pacientes en
+//              Drive; variable de organización, nunca fija en el código).
+// Idempotente: si Drive_Folder_ID ya tiene valor no hace nada; si la
+//              carpeta ya existe en Drive la vincula en vez de crearla.
+// Estado     : sin probar en una org real; probar en cuenta de
+//              desarrollador antes de usar.
+// ---------------------------------------------------------------------
+// Privacidad (RGPD art. 9): la carpeta se llama solo con el código
+// (PAC-00001), sin nombre del paciente. El CRM guarda el ID de la
+// carpeta; el contenido clínico se queda en Drive.
+//
+// Verificar primero: "name contains" de Drive busca por prefijo de
+// palabra; por eso se vuelve a filtrar con startsWith en el código.
+// Cabecera: el editor genera la firma; copiar solo el cuerpo si difiere.
+// =====================================================================
+string automation.paciente_crear_carpeta_drive(string contactId)
+{
+	contacto = zoho.crm.getRecordById("Contacts", contactId.toLong());
+	if(isNull(contacto) || contacto.isEmpty())
+	{
+		return "Contacto no encontrado";
+	}
+	codigo = ifNull(contacto.get("Codigo_Paciente"), "").toString().trim();
+	if(codigo == "" || !codigo.matches("PAC-[0-9]{5}"))
+	{
+		info "Sin código válido (PAC-00000): no se crea carpeta todavía";
+		return "Sin código válido";
+	}
+	// ---- 1. Idempotencia: ya tiene carpeta ----
+	if(ifNull(contacto.get("Drive_Folder_ID"), "").toString().trim() != "")
+	{
+		return "Ya tenía carpeta; sin cambios";
+	}
+	padreId = ifNull(zoho.crm.getOrgVariable("clinica.drive_parent_id"), "").toString().trim();
+	if(padreId == "")
+	{
+		return "Falta la variable clinica.drive_parent_id";
+	}
+	// ---- 2. Buscar en Drive por código ----
+	q = "name contains '" + codigo + "' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and '" + padreId + "' in parents";
+	params = Map();
+	params.put("q", q);
+	params.put("fields", "files(id,name)");
+	params.put("pageSize", "10");
+	params.put("supportsAllDrives", "true");
+	params.put("includeItemsFromAllDrives", "true");
+	busqueda = invokeurl
+	[
+		url :"https://www.googleapis.com/drive/v3/files"
+		type :GET
+		parameters:params
+		connection:"gdrive_clinica"
+		detailed:true
+	];
+	if(busqueda.get("responseCode").toLong() != 200)
+	{
+		info busqueda;
+		return "Error al buscar en Drive; no se creó nada";
+	}
+	archivos = ifNull(busqueda.get("responseText").toMap().get("files"), List());
+	coincidencias = List();
+	for each  f in archivos
+	{
+		if(f.get("name").toString().startsWith(codigo))
+		{
+			coincidencias.add(f);
+		}
+	}
+	// ---- 3a. Existe una: vincular ----
+	if(coincidencias.size() == 1)
+	{
+		zoho.crm.updateRecord("Contacts", contactId.toLong(), {"Drive_Folder_ID": coincidencias.get(0).get("id")});
+		return "Carpeta existente vinculada";
+	}
+	// ---- 3b. Hay varias: no adivinar, mandar a revisión ----
+	if(coincidencias.size() > 1)
+	{
+		for each  f in coincidencias
+		{
+			yaEnCola = zoho.crm.searchRecords("Cola_Revision_Carpetas", "(Folder_ID:equals:" + f.get("id") + ")");
+			if(yaEnCola.size() == 0)
+			{
+				fila = Map();
+				fila.put("Name", f.get("name"));
+				fila.put("Folder_ID", f.get("id"));
+				fila.put("Candidato", {"id": contactId});
+				fila.put("Franja", "revision");
+				fila.put("Motivo", "Varias carpetas con el código " + codigo);
+				fila.put("Resuelto", false);
+				zoho.crm.createRecord("Cola_Revision_Carpetas", fila);
+			}
+		}
+		return "Varias carpetas con el mismo código: enviadas a revisión";
+	}
+	// ---- 3c. No existe: crear ----
+	// Releer antes de crear: si otra ejecución ya escribió el ID entre
+	// medias, no se duplica la carpeta.
+	releido = zoho.crm.getRecordById("Contacts", contactId.toLong());
+	if(ifNull(releido.get("Drive_Folder_ID"), "").toString().trim() != "")
+	{
+		return "Otra ejecución ya vinculó la carpeta; sin cambios";
+	}
+	cuerpo = Map();
+	cuerpo.put("name", codigo);
+	cuerpo.put("mimeType", "application/vnd.google-apps.folder");
+	cuerpo.put("parents", {padreId});
+	cabeceras = Map();
+	cabeceras.put("Content-Type", "application/json");
+	creada = invokeurl
+	[
+		url :"https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,name"
+		type :POST
+		parameters:cuerpo.toString()
+		headers:cabeceras
+		connection:"gdrive_clinica"
+		detailed:true
+	];
+	if(creada.get("responseCode").toLong() != 200)
+	{
+		info creada;
+		return "Error al crear la carpeta en Drive";
+	}
+	nuevoId = creada.get("responseText").toMap().get("id");
+	zoho.crm.updateRecord("Contacts", contactId.toLong(), {"Drive_Folder_ID": nuevoId});
+	return "Carpeta creada y vinculada";
+}
